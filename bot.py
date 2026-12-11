@@ -6,8 +6,6 @@ from discord.ext import commands, tasks
 import yt_dlp
 from dotenv import load_dotenv
 import datetime
-import imageio_ffmpeg
-FFMPEG_YOLU = imageio_ffmpeg.get_ffmpeg_exe()
 from discord import app_commands
 
 load_dotenv()
@@ -248,7 +246,7 @@ async def cal(ctx, *, arama: str):
     if vc.is_playing():
         vc.stop()
 
-    source = discord.FFmpegPCMAudio(url, executable=FFMPEG_YOLU, **FFMPEG_OPTIONS)
+    source = discord.FFmpegPCMAudio(url, **FFMPEG_OPTIONS)
     vc.play(source, after=lambda e: print(f"Müzik bitti veya hata: {e}") if e else print("Şarkı tamamlandı."))
 
     embed = discord.Embed(
