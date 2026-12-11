@@ -24,19 +24,20 @@ intents.voice_states = True
 bot = commands.Bot(command_prefix=["-",".","-"], intents=intents)
 
 YTDL_OPTIONS = {
-    "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio",
+    "format": "worstaudio/bestaudio",
     "noplaylist": True,
     "quiet": True,
-    "default_search": "ytsearch",
-    "nocheckcertificate": True,
-    "geo_bypass": True,
+    "no_warnings": True,
+    "default_search": "ytsearch1",
+    "source_address": "0.0.0.0",
 }
 
 
 
+
 FFMPEG_OPTIONS = {
-    "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5",
-    "options": "-vn",
+    "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
+    "options": "-vn -b:a 64k",
 }
 
 ytdl = yt_dlp.YoutubeDL(YTDL_OPTIONS)
@@ -250,7 +251,7 @@ async def cal(ctx, *, arama: str):
     if vc.is_playing():
         vc.stop()
 
-    source = discord.FFmpegOpusAudio(url, **FFMPEG_OPTIONS)
+    source = discord.FFmpegPCMAudio(url, **FFMPEG_OPTIONS)
     vc.play(source)
 
 
