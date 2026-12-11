@@ -5,6 +5,8 @@ import discord
 from discord.ext import commands, tasks
 import yt_dlp
 from dotenv import load_dotenv
+import datetime
+from discord import app_commands
 
 load_dotenv()
 
@@ -246,22 +248,6 @@ async def cal(ctx, *, arama: str):
     )
     await bekleme_mesaji.edit(content=None, embed=embed)
 
-
-
-
-    async with ctx.typing():
-        loop = asyncio.get_event_loop()
-        data = await loop.run_in_executor(None, lambda: ytdl.extract_info(arama, download=False))
-
-        if "entries" in data:
-            data = data["entries"][0]
-
-        url = data["url"]
-        baslik = data.get("title", "Bilinmeyen Şarkı")
-
-        if vc.is_playing():
-            vc.stop()
-
 @bot.command(name="dur", aliases=["stop"])
 async def dur(ctx):
     rexnius_mu = ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower()
@@ -352,10 +338,6 @@ async def sahte_ban(ctx, uye: discord.Member = None, *, sebep: str = "Sebep beli
     )
     embed.set_footer(text=f"Yetkili: {ctx.author.display_name} | ⚡ ASGORE")
     await ctx.send(embed=embed)
-
-import datetime
-
-from discord import app_commands
 
 @bot.tree.command(name="mute", description="Üyeyi Susturur Ve Son Mesajlarını Siler.")
 @app_commands.describe(
