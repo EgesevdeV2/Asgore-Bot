@@ -39,10 +39,15 @@ bot = commands.Bot(command_prefix=["-",".","-"], intents=intents)
 YTDL_OPTIONS = {
     "format": "bestaudio/best",
     "noplaylist": True,
-    "quiet": False,
+    "quiet": True,
+    "no_warnings": True,
     "default_search": "ytsearch1",
-    "nocheckcertificate": True,
+    "socket_timeout": 10,
+    "extract_flat": False,
+    "skip_download": True,
+    "geo_bypass": True,
 }
+
 
 
 FFMPEG_OPTIONS = {
