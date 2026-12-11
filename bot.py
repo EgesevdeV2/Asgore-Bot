@@ -11,19 +11,25 @@ import urllib.request
 import tarfile
 import stat
 
+import urllib.request
+import zipfile
+import stat
+
 FFMPEG_YOLU = "./ffmpeg"
 if not os.path.exists(FFMPEG_YOLU):
     print("Mini FFmpeg indiriliyor...")
-    urllib.request.urlretrieve("https://johnvansickle.com", "ffmpeg.tar.xz")
-    with tarfile.open("ffmpeg.tar.xz", "r:xz") as tar:
-        for member in tar.getmembers():
-            if member.name.endswith("/ffmpeg"):
-                member.name = "ffmpeg"
-                tar.extract(member, ".")
+    url = "https://github.com"
+    urllib.request.urlretrieve(url, "ffmpeg.zip")
+    with zipfile.ZipFile("ffmpeg.zip", "r") as z:
+        for file in z.namelist():
+            if file.endswith("/bin/ffmpeg"):
+                with open(FFMPEG_YOLU, "wb") as f:
+                    f.write(z.read(file))
                 break
     os.chmod(FFMPEG_YOLU, os.stat(FFMPEG_YOLU).st_mode | stat.S_IEXEC)
-    os.remove("ffmpeg.tar.xz")
+    os.remove("ffmpeg.zip")
     print("Mini FFmpeg hazır!")
+
 
 load_dotenv()
 
