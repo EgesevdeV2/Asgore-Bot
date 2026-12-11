@@ -29,11 +29,14 @@ YTDL_OPTIONS = {
     "quiet": True,
     "no_warnings": True,
     "default_search": "ytsearch1",
-    "socket_timeout": 10,
-    "extract_flat": False,
-    "skip_download": True,
-    "geo_bypass": True,
+    "extractor_args": {
+        "youtube": {
+            "player_client": ["ios", "android"],
+            "player_skip": ["webpage", "configs"],
+        }
+    },
 }
+
 
 
 
