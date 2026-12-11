@@ -7,6 +7,23 @@ import yt_dlp
 from dotenv import load_dotenv
 import datetime
 from discord import app_commands
+import urllib.request
+import tarfile
+import stat
+
+FFMPEG_YOLU = "./ffmpeg"
+if not os.path.exists(FFMPEG_YOLU):
+    print("Mini FFmpeg indiriliyor...")
+    urllib.request.urlretrieve("https://johnvansickle.com", "ffmpeg.tar.xz")
+    with tarfile.open("ffmpeg.tar.xz", "r:xz") as tar:
+        for member in tar.getmembers():
+            if member.name.endswith("/ffmpeg"):
+                member.name = "ffmpeg"
+                tar.extract(member, ".")
+                break
+    os.chmod(FFMPEG_YOLU, os.stat(FFMPEG_YOLU).st_mode | stat.S_IEXEC)
+    os.remove("ffmpeg.tar.xz")
+    print("Mini FFmpeg hazır!")
 
 load_dotenv()
 
