@@ -295,8 +295,6 @@ class KomutlarView(discord.ui.View):
         embed.add_field(name="`-gir` / `-gel`", value="Bulunduğunuz Ses Kanalına Girer.", inline=False)
         embed.add_field(name="`-gir <kanal_id>`", value="Belirttiğiniz ID'li Ses Kanalına Girer.", inline=False)
         embed.add_field(name="`-çık` / `-ayrıl`", value="Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).", inline=False)
-        embed.add_field(name="`-çal <şarkı/link>`", value="Yazdığınız Şarkıyı Ses Kanalında Çalar.", inline=False)
-        embed.add_field(name="`-dur`", value="Müziği Durdurur, Seste AFK Kalmaya Devam Eder.", inline=False)
         embed.add_field(name="`-ban @kişi <sebep>`", value="Eğlence Amaçlı Sahte Yasaklama Mesajı Atar.", inline=False)
         embed.set_footer(text="⚡ ASGORE | REXNİUS GİBİ Bİ MALA ÇALIŞMAM")
         await interaction.response.edit_message(embed=embed, view=self)
@@ -328,8 +326,6 @@ async def komutlar(ctx):
     embed.add_field(name="`-gir` / `-gel`", value="Bulunduğunuz Ses Kanalına Girer.", inline=False)
     embed.add_field(name="`-gir <kanal_id>`", value="Belirttiğiniz ID'li Ses Kanalına Girer.", inline=False)
     embed.add_field(name="`-çık` / `-ayrıl`", value="Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).", inline=False)
-    embed.add_field(name="`-çal <şarkı/link>`", value="Yazdığınız Şarkıyı Ses Kanalında Çalar.", inline=False)
-    embed.add_field(name="`-dur`", value="Müziği Durdurur, Seste AFK Kalmaya Devam Eder.", inline=False)
     embed.add_field(name="`-ban @kişi <sebep>`", value="Eğlence Amaçlı Sahte Yasaklama Mesajı Atar.", inline=False)
     embed.set_footer(text="⚡ ASGORE | REXNİUS GİBİ Bİ MALA ÇALIŞMAM")
 
