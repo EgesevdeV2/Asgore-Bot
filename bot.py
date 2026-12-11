@@ -233,21 +233,21 @@ async def cal(ctx, *, arama: str):
         await sese_baglan(AKTIF_KANAL_ID)
         vc = ctx.guild.voice_client
 
-    loop = asyncio.get_event_loop()
+        loop = asyncio.get_event_loop()
     try:
-        data = await loop.run_in_executor(None, lambda: ytdl.extract_info(arama, download=False))
-    except Exception:
-        if rexnius_mu:
-            await bekleme_mesaji.edit(content=f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyiyce")
-        else:
-            await bekleme_mesaji.edit(content="❌ Şarkı Bulunamadı Veya Geçersiz Bir Arama Yaptınız.")
+        data = await asyncio.wait_for(
+            loop.run_in_executor(None, lambda: ytdl.extract_info(arama, download=False)),
+            timeout=12.0
+        )
+    except asyncio.TimeoutError:
+        await bekleme_mesaji.edit(content="⏳ Sunucu yavaşladığı için YouTube zaman aşımına uğradı, tekrar deneyin!")
         return
-
-    if not data or ("entries" in data and not data["entries"]):
+    except Exception as e:
+        print(f"Arama hatası: {e}")
         if rexnius_mu:
             await bekleme_mesaji.edit(content=f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyiyce")
         else:
-            await bekleme_mesaji.edit(content="❌ Şarkı Bulunamadı Veya Geçersiz Bir Arama Yaptınız.")
+            await bekleme_mesaji.edit(content="❌ Şarkı bulunamadı veya YouTube engeline takıldı.")
         return
 
     if "entries" in data:
