@@ -12,7 +12,8 @@ TOKEN = os.getenv("DISCORD_TOKEN")
 AKTIF_KANAL_ID = int(os.getenv("SES_KANAL_ID"))
 BASLANGIC_ZAMANI = time.time()
 MANUEL_CIKIS = False
-REXNIUS_ID = 456177879856840714 
+REXNIUS_ID = 456177879856840714
+BAGLANIYOR = False
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -56,9 +57,11 @@ async def durum_ayarla():
 
 
 async def sese_baglan(hedef_kanal_id=None):
-    global AKTIF_KANAL_ID, MANUEL_CIKIS
-    await bot.wait_until_ready()
+    global AKTIF_KANAL_ID, MANUEL_CIKIS, BAGLANIYOR
+    if BAGLANIYOR:
+        return False
 
+    await bot.wait_until_ready()
     if hedef_kanal_id:
         AKTIF_KANAL_ID = int(hedef_kanal_id)
     MANUEL_CIKIS = False
@@ -69,24 +72,29 @@ async def sese_baglan(hedef_kanal_id=None):
         return False
 
     vc = discord.utils.get(bot.voice_clients, guild=kanal.guild)
+    if vc and vc.is_connected() and vc.channel.id == AKTIF_KANAL_ID:
+        return True
+
+    BAGLANIYOR = True
     try:
         if vc and vc.is_connected():
-            if vc.channel.id != AKTIF_KANAL_ID:
-                await vc.move_to(kanal)
+            await vc.move_to(kanal)
         else:
-            await kanal.connect(self_deaf=True)
+            if vc:
+                await vc.disconnect(force=True)
+            await kanal.connect(self_deaf=True, reconnect=True)
             print(f"{kanal.name} Kanalına Bağlanıldı.")
         await durum_ayarla()
         return True
     except Exception as e:
         print(f"Ses Bağlantı Hatası: {e}")
-        await durum_ayarla()
         return False
+    finally:
+        BAGLANIYOR = False
 
-@tasks.loop(seconds=30)
+@tasks.loop(seconds=45)
 async def ses_kontrol():
-    if MANUEL_CIKIS:
-        await durum_ayarla()
+    if MANUEL_CIKIS or BAGLANIYOR:
         return
     kanal = bot.get_channel(AKTIF_KANAL_ID)
     if kanal:
@@ -111,8 +119,8 @@ async def on_ready():
 async def on_voice_state_update(member, before, after):
     if member.id == bot.user.id:
         await durum_ayarla()
-        if not MANUEL_CIKIS and (after.channel is None or after.channel.id != AKTIF_KANAL_ID):
-            await asyncio.sleep(2)
+        if not MANUEL_CIKIS and not BAGLANIYOR and after.channel is None:
+            await asyncio.sleep(5)
             await sese_baglan()
 
 @bot.event
