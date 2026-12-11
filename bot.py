@@ -263,7 +263,7 @@ async def cal(ctx, *, arama: str):
     if vc.is_playing():
         vc.stop()
 
-    source = discord.FFmpegPCMAudio(url, **FFMPEG_OPTIONS)
+    source = discord.FFmpegPCMAudio(url, executable=FFMPEG_YOLU, **FFMPEG_OPTIONS)
     vc.play(source, after=lambda e: print(f"Müzik bitti veya hata: {e}") if e else print("Şarkı tamamlandı."))
 
     embed = discord.Embed(
