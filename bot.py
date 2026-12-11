@@ -26,16 +26,11 @@ intents.voice_states = True
 bot = commands.Bot(command_prefix=["-",".","-"], intents=intents)
 
 YTDL_OPTIONS = {
-    "format": "worstaudio/bestaudio",
+    "format": "bestaudio/best",
     "noplaylist": True,
-    "quiet": True,
-    "no_warnings": True,
-    "default_search": "ytsearch1",
-    "source_address": "0.0.0.0",
+    "quiet": False,
+    "default_search": "scsearch1",
 }
-
-
-
 
 FFMPEG_OPTIONS = {
     "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
@@ -254,7 +249,7 @@ async def cal(ctx, *, arama: str):
         vc.stop()
 
     source = discord.FFmpegPCMAudio(url, executable=FFMPEG_YOLU, **FFMPEG_OPTIONS)
-    vc.play(source)
+    vc.play(source, after=lambda e: print(f"Müzik bitti veya hata: {e}") if e else print("Şarkı tamamlandı."))
 
     embed = discord.Embed(
         title="⚡ ASGORE - MÜZİK",
