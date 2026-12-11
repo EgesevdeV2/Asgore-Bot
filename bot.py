@@ -8,6 +8,7 @@ from dotenv import load_dotenv
 import datetime
 from discord import app_commands
 import urllib.request
+import zipfile
 import stat
 
 FFMPEG_YOLU = "./ffmpeg"
