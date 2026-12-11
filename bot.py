@@ -161,7 +161,6 @@ async def on_message(message):
 async def gir(ctx, kanal_id: int = None):
     if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
         await ctx.reply(f"{ctx.author.mention} Senden Emirmi Alcam SG Sen OE! Sadece İstediğimden Giriyorum.")
-        return
 
     if kanal_id:
         basarili = await sese_baglan(kanal_id)
@@ -173,9 +172,15 @@ async def gir(ctx, kanal_id: int = None):
     if basarili:
         kanal = bot.get_channel(AKTIF_KANAL_ID)
         await ctx.send(f"✅ **{kanal.name}** Kanalına Bağlanıldı.")
+    else:
+        await ctx.send("❌ Ses Kanalına Bağlanılamadı! (Zaten O Kanaldayım Veya ID Yanlış.)")
 
 @bot.command(name="çık", aliases=["cik", "ayrıl", "leave"])
 async def cik(ctx):
+    if not ctx.author.guild_permissions.administrator:
+        await ctx.reply("❌ Bu Komutu Sadece Sunucu Yöneticileri Kullanabilir!")
+        return
+
     global MANUEL_CIKIS
     MANUEL_CIKIS = True
     vc = ctx.guild.voice_client
@@ -186,7 +191,8 @@ async def cik(ctx):
     if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
         await ctx.reply(f"{ctx.author.mention} SG Lan Sana Mı Sorcam Çıkarken AE! Sırf Kendim İstiyorum Diye Çıkıyorum.")
     else:
-        await ctx.send("🔴 **Aktif Değil** - Ses kanalından çıkıldı.")
+        await ctx.send("🔴 **Aktif Değil** - Ses Kanalından Çıkıldı.")
+
 
 @bot.command(name="çal", aliases=["cal", "play", "p"])
 async def cal(ctx, *, arama: str):
