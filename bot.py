@@ -109,6 +109,7 @@ async def durum_guncelle():
 @bot.event
 async def on_ready():
     print(f"{bot.user} Aktif!")
+    await bot.tree.sync()
     await sese_baglan()
     if not ses_kontrol.is_running():
         ses_kontrol.start()
@@ -276,23 +277,279 @@ async def dur(ctx):
 
 bot.remove_command("help")
 
+class KomutlarView(discord.ui.View):
+    def __init__(self):
+        super().__init__(timeout=120)
+
+    @discord.ui.button(label="Herkes İçin", style=discord.ButtonStyle.secondary, emoji="👥")
+    async def herkes_buton(self, interaction: discord.Interaction, button: discord.ui.Button):
+        embed = discord.Embed(
+            title="⚡ ASGORE - HERKES İÇİN KOMUTLAR",
+            description="Sunucudaki Tüm Üyelerin Kullanabileceği Komutlar:",
+            color=0xFF0000
+        )
+        embed.add_field(name="`-gir` / `-gel`", value="Bulunduğunuz Ses Kanalına Girer.", inline=False)
+        embed.add_field(name="`-gir <kanal_id>`", value="Belirttiğiniz ID'li Ses Kanalına Girer.", inline=False)
+        embed.add_field(name="`-çık` / `-ayrıl`", value="Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).", inline=False)
+        embed.add_field(name="`-çal <şarkı/link>`", value="Yazdığınız Şarkıyı Ses Kanalında Çalar.", inline=False)
+        embed.add_field(name="`-dur`", value="Müziği Durdurur, Seste AFK Kalmaya Devam Eder.", inline=False)
+        embed.add_field(name="`-ban @kişi <sebep>`", value="Eğlence Amaçlı Sahte Yasaklama Mesajı Atar.", inline=False)
+        embed.set_footer(text="⚡ ASGORE | REXNİUS GİBİ Bİ MALA ÇALIŞMAM")
+        await interaction.response.edit_message(embed=embed, view=self)
+
+    @discord.ui.button(label="Yönetici İçin", style=discord.ButtonStyle.danger, emoji="🛡️")
+    async def yonetici_buton(self, interaction: discord.Interaction, button: discord.ui.Button):
+        embed = discord.Embed(
+            title="🛡️ ASGORE - YÖNETİCİ KOMUTLARI",
+            description="Sadece Yetkili Kişilerin Kullanabileceği Slash (`/`) Komutları:",
+            color=0xFF0000
+        )
+        embed.add_field(name="`/ban [uye] [silinecek_gun] [sebep]`", value="Üyeyi Sunucudan Kalıcı Olarak Yasaklar.", inline=False)
+        embed.add_field(name="`/unban [kullanici_id]`", value="Yasaklanan Kişinin Yasağını Kaldırır.", inline=False)
+        embed.add_field(name="`/mute [uye] [dakika] [silinecek_mesaj] [sebep]`", value="Üyeyi Belirtilen Süre Susturur Ve Son Mesajlarını Siler.", inline=False)
+        embed.add_field(name="`/unmute [uye]`", value="Üyenin Susturmasını Anında Kaldırır.", inline=False)
+        embed.set_footer(text="⚡ ASGORE | REXNİUS GİBİ Bİ MALA ÇALIŞMAM")
+        await interaction.response.edit_message(embed=embed, view=self)
+
 @bot.command(name="komutlar", aliases=["yardım", "yardim", "help"])
 async def komutlar(ctx):
     if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
         await ctx.reply(f"{ctx.author.mention} Sen Anca Benden Nasıl Adam Oluncağını Öğrenirsin OE")
 
     embed = discord.Embed(
-        title="⚡ ASGORE - KOMUT LİSTESİ",
-        description="Bot 7/24 ses kanalında AFK kalır ve istendiğinde müzik oynatır.",
+        title="⚡ ASGORE - HERKES İÇİN KOMUTLAR",
+        description="Aşağıdaki Butonlardan Kategori Seçebilirsiniz:",
         color=0xFF0000
     )
-    embed.add_field(name="`-gir` / `.gel`", value="Bulunduğunuz Ses Kanalına Girer.", inline=False)
+    embed.add_field(name="`-gir` / `-gel`", value="Bulunduğunuz Ses Kanalına Girer.", inline=False)
     embed.add_field(name="`-gir <kanal_id>`", value="Belirttiğiniz ID'li Ses Kanalına Girer.", inline=False)
-    embed.add_field(name="`-çık` / `.ayrıl`", value="Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).", inline=False)
+    embed.add_field(name="`-çık` / `-ayrıl`", value="Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).", inline=False)
     embed.add_field(name="`-çal <şarkı/link>`", value="Yazdığınız Şarkıyı Ses Kanalında Çalar.", inline=False)
     embed.add_field(name="`-dur`", value="Müziği Durdurur, Seste AFK Kalmaya Devam Eder.", inline=False)
-    embed.set_footer(text="⚡ ASGORE | REXNİUSA ÇALIŞMAM O Benim Mekanizmamı Yalasın!")
+    embed.add_field(name="`-ban @kişi <sebep>`", value="Eğlence Amaçlı Sahte Yasaklama Mesajı Atar.", inline=False)
+    embed.set_footer(text="⚡ ASGORE | REXNİUS GİBİ Bİ MALA ÇALIŞMAM")
 
+    await ctx.send(embed=embed, view=KomutlarView())
+
+
+@bot.command(name="ban")
+async def sahte_ban(ctx, uye: discord.Member = None, *, sebep: str = "Sebep belirtilmedi"):
+    rexnius_mu = ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower()
+
+    # Komutu Rexnius yazarsa ters teper
+    if rexnius_mu:
+        await ctx.reply(f"{ctx.author.mention} Sen Anca Yarrağımı Banlarsın OE! 🔨")
+        return
+
+    if not uye:
+        await ctx.reply("Kimi Banlayacağımı Etiketlemedin! (Örnek: `-ban @kullanıcı`)")
+        return
+
+    embed = discord.Embed(
+        title="🔨 ASGORE - YASAKLAMA İŞLEMİ",
+        description=f"**{uye.mention}** Sunucudan Kalıcı Olarak Yasaklandı!\n\n📝 **Sebep:** {sebep}",
+        color=0xFF0000
+    )
+    embed.set_footer(text=f"Yetkili: {ctx.author.display_name} | ⚡ ASGORE")
     await ctx.send(embed=embed)
+
+import datetime
+
+from discord import app_commands
+
+@bot.tree.command(name="mute", description="Üyeyi Susturur Ve Son Mesajlarını Siler.")
+@app_commands.describe(
+    uye="Susturulacak Üyeyi Seçin",
+    dakika="Kaç Dakika Susturulacak?",
+    silinecek_mesaj="Son Kaç Mesajı Silinsin? (0 = Silme)",
+    sebep="Susturma Sebebi"
+)
+async def slash_mute(
+    interaction: discord.Interaction,
+    uye: discord.Member = None,
+    dakika: int = None,
+    silinecek_mesaj: int = None,
+    sebep: str = "Sebep Belirtilmedi"
+):
+    rexnius_mu = (
+        interaction.user.id == REXNIUS_ID
+        or "rexnius" in interaction.user.name.lower()
+        or "rexnius" in interaction.user.display_name.lower()
+    )
+
+    # Yetki kontrolü
+    if not interaction.user.guild_permissions.moderate_members:
+        await interaction.response.send_message("❌ Bu Komutu Kullanmak İçin **Üyelere Zaman Aşımı Uygula** Yetkin Olmalı!", ephemeral=True)
+        return
+
+    # 1. Üye seçilmediyse
+    if uye is None:
+        if rexnius_mu:
+            await interaction.response.send_message(f"{interaction.user.mention} Kimi Susturacağımı Söylemedin AE!")
+        else:
+            await interaction.response.send_message("❌ Kimi Susturacağımı Seçmedin Sen Harbi Gerizekalısın!", ephemeral=True)
+        return
+
+    # 2. Dakika yazılmadıysa veya 0/eksi girildiyse
+    if dakika is None or dakika <= 0:
+        if rexnius_mu:
+            await interaction.response.send_message(f"{interaction.user.mention} Kaç Dakika Susturacağımı Da Yaz Mal!")
+        else:
+            await interaction.response.send_message("❌ Geçerli Bir Dakika Süresi Girmelisin!", ephemeral=True)
+        return
+
+    # 3. Silinecek mesaj sayısı yazılmadıysa
+    if silinecek_mesaj is None or silinecek_mesaj < 0:
+        if rexnius_mu:
+            await interaction.response.send_message(f"{interaction.user.mention} Son Kaç Mesajını Silelim Onu Da Yaz Mal!")
+        else:
+            await interaction.response.send_message("❌ Silinecek Mesaj Sayısını Da Girmelisin! (Silinmesin İstiyorsan 0 Yaz)", ephemeral=True)
+        return
+
+    if uye.id == interaction.user.id or uye.guild_permissions.administrator:
+        await interaction.response.send_message("❌ Kendini Veya Sunucu Yöneticilerini Susturamazsın!", ephemeral=True)
+        return
+
+    await interaction.response.defer()
+
+    try:
+        sure = datetime.timedelta(minutes=dakika)
+        await uye.timeout(sure, reason=sebep)
+
+        silinen_sayisi = 0
+        if silinecek_mesaj > 0:
+            hedef_mesajlar = []
+            async for msg in interaction.channel.history(limit=100):
+                if msg.author.id == uye.id:
+                    hedef_mesajlar.append(msg)
+                    if len(hedef_mesajlar) >= silinecek_mesaj:
+                        break
+            if hedef_mesajlar:
+                await interaction.channel.delete_messages(hedef_mesajlar)
+                silinen_sayisi = len(hedef_mesajlar)
+
+        aciklama = f"**{uye.mention}** Adlı Üye **{dakika} Dakika** Boyunca Susturuldu!\n📝 **Sebep:** {sebep}"
+        if silinen_sayisi > 0:
+            aciklama += f"\n🗑️ **Temizlenen Mesaj:** Son {silinen_sayisi} Mesajı Silindi."
+
+        embed = discord.Embed(
+            title="🔇 ASGORE - SUSTURMA İŞLEMİ",
+            description=aciklama,
+            color=0xFF0000
+        )
+        embed.set_footer(text=f"Yetkili: {interaction.user.display_name} | ⚡ ASGORE")
+        await interaction.followup.send(embed=embed)
+    except discord.Forbidden:
+        await interaction.followup.send("❌ Bu Kişiyi Susturmaya Veya Mesajlarını Silmeye Yetkim Yetmiyor!")
+    except Exception as e:
+        await interaction.followup.send(f"❌ Bir Hata Oluştu: {e}")
+
+@bot.tree.command(name="unmute", description="Üyenin Susturmasını Kaldırır.")
+@app_commands.describe(uye="Susturması Kaldırılacak Üye")
+async def slash_unmute(interaction: discord.Interaction, uye: discord.Member = None):
+    rexnius_mu = (
+        interaction.user.id == REXNIUS_ID
+        or "rexnius" in interaction.user.name.lower()
+        or "rexnius" in interaction.user.display_name.lower()
+    )
+
+    if not interaction.user.guild_permissions.moderate_members:
+        await interaction.response.send_message("❌ Bu Komutu Kullanmak İçin Yetkin Yok!", ephemeral=True)
+        return
+
+    if uye is None:
+        if rexnius_mu:
+            await interaction.response.send_message(f"{interaction.user.mention} Kimin Susturmasını Kaldıracağımı Söylemedin Aptal!")
+        else:
+            await interaction.response.send_message("❌ Kimin Susturmasını Kaldıracağımı Seçmedin!", ephemeral=True)
+        return
+
+    try:
+        await uye.timeout(None)
+        await interaction.response.send_message(f"🔊 **{uye.mention}** Adlı Üyenin Susturması Kaldırıldı!")
+    except discord.Forbidden:
+        await interaction.response.send_message("❌ Bu Kişinin Susturmasını Kaldırmaya Yetkim Yetmiyor!", ephemeral=True)
+
+
+@bot.tree.command(name="ban", description="Üyeyi Sunucudan Kalıcı Olarak Yasaklar.")
+@app_commands.describe(
+    uye="Yasaklanacak Üyeyi Seçin",
+    silinecek_gun="Son Kaç Günlük Mesajları Silinsin? (0-7 Arası)",
+    sebep="Yasaklama Sebebi"
+)
+async def slash_ban(
+    interaction: discord.Interaction,
+    uye: discord.Member = None,
+    silinecek_gun: int = 0,
+    sebep: str = "Sebep Belirtilmedi"
+):
+    rexnius_mu = (
+        interaction.user.id == REXNIUS_ID
+        or "rexnius" in interaction.user.name.lower()
+        or "rexnius" in interaction.user.display_name.lower()
+    )
+
+    if not interaction.user.guild_permissions.ban_members:
+        await interaction.response.send_message("❌ Bu Komutu Kullanmak İçin **Üyeleri Yasakla** Yetkin Olmalı!", ephemeral=True)
+        return
+
+    if uye is None:
+        if rexnius_mu:
+            await interaction.response.send_message(f"{interaction.user.mention} Kimi Banlayacağımı Söylemedin AE!")
+        else:
+            await interaction.response.send_message("❌ Kimi Yasaklayacağımı Seçmedin!", ephemeral=True)
+        return
+
+    if uye.id == interaction.user.id or uye.guild_permissions.administrator:
+        await interaction.response.send_message("❌ Kendini Veya Sunucu Yöneticilerini Banlayamazsın!", ephemeral=True)
+        return
+
+    if silinecek_gun < 0 or silinecek_gun > 7:
+        silinecek_gun = 0
+
+    try:
+        # Discord API'si gün yerine saniye cinsinden değer ister
+        await uye.ban(reason=sebep, delete_message_seconds=silinecek_gun * 86400)
+
+        embed = discord.Embed(
+            title="🔨 ASGORE - KALICI YASAKLAMA",
+            description=f"**{uye}** (`{uye.id}`) Sunucudan Kalıcı Olarak Yasaklandı!\n\n📝 **Sebep:** {sebep}\n🗑️ **Silinen Mesaj Geçmişi:** Son {silinecek_gun} Gün",
+            color=0xFF0000
+        )
+        embed.set_footer(text=f"Yetkili: {interaction.user.display_name} | ⚡ ASGORE")
+        await interaction.response.send_message(embed=embed)
+    except discord.Forbidden:
+        await interaction.response.send_message("❌ Bu Kişiyi Yasaklamaya Yetkim Yetmiyor! (Botun Rolünü Üyenin Rolünün Üstüne Taşıyın.)", ephemeral=True)
+    except Exception as e:
+        await interaction.response.send_message(f"❌ Bir Hata Oluştu: {e}", ephemeral=True)
+
+@bot.tree.command(name="unban", description="Yasaklanan Üyenin Yasağını Kaldırır.")
+@app_commands.describe(kullanici_id="Yasağı Kaldırılacak Kişinin Discord ID'si")
+async def slash_unban(interaction: discord.Interaction, kullanici_id: str = None):
+    rexnius_mu = (
+        interaction.user.id == REXNIUS_ID
+        or "rexnius" in interaction.user.name.lower()
+        or "rexnius" in interaction.user.display_name.lower()
+    )
+
+    if not interaction.user.guild_permissions.ban_members:
+        await interaction.response.send_message("❌ Bu Komutu Kullanmak İçin Yetkin Yok!", ephemeral=True)
+        return
+
+    if not kullanici_id or not kullanici_id.isdigit():
+        if rexnius_mu:
+            await interaction.response.send_message(f"{interaction.user.mention} Kimin Banını Açacağımı Da ID Olarak Yaz Mal!")
+        else:
+            await interaction.response.send_message("❌ Geçerli Bir Kullanıcı ID'si Girmelisin!", ephemeral=True)
+        return
+
+    try:
+        kullanici = await bot.fetch_user(int(kullanici_id))
+        await interaction.guild.unban(kullanici)
+        await interaction.response.send_message(f"🔓 **{kullanici}** (`{kullanici.id}`) Adlı Kullanıcının Yasağı Kaldırıldı!")
+    except discord.NotFound:
+        await interaction.response.send_message("❌ Bu ID'ye Sahip Yasaklı Bir Kullanıcı Bulunamadı!", ephemeral=True)
+    except discord.Forbidden:
+        await interaction.response.send_message("❌ Yasağı Kaldırmaya Yetkim Yetmiyor!", ephemeral=True)
 
 bot.run(TOKEN)
