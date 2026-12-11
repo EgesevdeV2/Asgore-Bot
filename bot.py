@@ -9,14 +9,15 @@ from dotenv import load_dotenv
 load_dotenv()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
-SES_KANAL_ID = int(os.getenv("SES_KANAL_ID"))
+AKTIF_KANAL_ID = int(os.getenv("SES_KANAL_ID"))
 BASLANGIC_ZAMANI = time.time()
+MANUEL_CIKIS = False
 
 intents = discord.Intents.default()
 intents.message_content = True
 intents.voice_states = True
 
-bot = commands.Bot(command_prefix="!", intents=intents)
+bot = commands.Bot(command_prefix=["-",".","-"], intents=intents)
 
 YTDL_OPTIONS = {
     "format": "bestaudio/best",
@@ -40,33 +41,53 @@ def sure_hesapla():
 
     parcalar = []
     if gun > 0:
-        parcalar.append(f"{gun} GÜN")
+        parcalar.append(f"{gun} GÜNDÜR")
     if saat > 0:
-        parcalar.append(f"{saat} SAAT")
-    parcalar.append(f"{dakika} DK")
+        parcalar.append(f"{saat} SAATTİR")
+    parcalar.append(f"{dakika} DKDIR")
     return "🟢 " + " ".join(parcalar) + " Aktif | ⚡ ASGORE  |"
 
-async def sese_baglan():
+async def durum_ayarla():
+    if bot.voice_clients and any(vc.is_connected() for vc in bot.voice_clients):
+        await bot.change_presence(activity=discord.Game(name=sure_hesapla()))
+    else:
+        await bot.change_presence(activity=discord.Game(name="🔴 Aktif Değil | ⚡ ASGORE  |"))
+
+
+async def sese_baglan(hedef_kanal_id=None):
+    global AKTIF_KANAL_ID, MANUEL_CIKIS
     await bot.wait_until_ready()
-    kanal = bot.get_channel(SES_KANAL_ID)
+
+    if hedef_kanal_id:
+        AKTIF_KANAL_ID = int(hedef_kanal_id)
+    MANUEL_CIKIS = False
+
+    kanal = bot.get_channel(AKTIF_KANAL_ID)
     if not kanal:
-        print("HATA: Ses kanalı bulunamadı! SES_KANAL_ID değerini kontrol edin.")
-        return
+        print("HATA: Ses Kanalı Bulunamadı!")
+        return False
 
     vc = discord.utils.get(bot.voice_clients, guild=kanal.guild)
     try:
         if vc and vc.is_connected():
-            if vc.channel.id != SES_KANAL_ID:
+            if vc.channel.id != AKTIF_KANAL_ID:
                 await vc.move_to(kanal)
         else:
             await kanal.connect(self_deaf=True)
-            print(f"{kanal.name} kanalına AFK olarak bağlanıldı.")
+            print(f"{kanal.name} Kanalına Bağlanıldı.")
+        await durum_ayarla()
+        return True
     except Exception as e:
-        print(f"Ses bağlantı hatası: {e}")
+        print(f"Ses Bağlantı Hatası: {e}")
+        await durum_ayarla()
+        return False
 
 @tasks.loop(seconds=30)
 async def ses_kontrol():
-    kanal = bot.get_channel(SES_KANAL_ID)
+    if MANUEL_CIKIS:
+        await durum_ayarla()
+        return
+    kanal = bot.get_channel(AKTIF_KANAL_ID)
     if kanal:
         vc = discord.utils.get(bot.voice_clients, guild=kanal.guild)
         if not vc or not vc.is_connected():
@@ -74,12 +95,11 @@ async def ses_kontrol():
 
 @tasks.loop(seconds=60)
 async def durum_guncelle():
-    durum_metni = sure_hesapla()
-    await bot.change_presence(activity=discord.Game(name=durum_metni))
+    await durum_ayarla()
 
 @bot.event
 async def on_ready():
-    print(f"{bot.user} aktif! Ses nöbeti ve süre sayacı başladı.")
+    print(f"{bot.user} Aktif!")
     await sese_baglan()
     if not ses_kontrol.is_running():
         ses_kontrol.start()
@@ -89,15 +109,42 @@ async def on_ready():
 @bot.event
 async def on_voice_state_update(member, before, after):
     if member.id == bot.user.id:
-        if after.channel is None or after.channel.id != SES_KANAL_ID:
+        await durum_ayarla()
+        if not MANUEL_CIKIS and (after.channel is None or after.channel.id != AKTIF_KANAL_ID):
             await asyncio.sleep(2)
             await sese_baglan()
+
+@bot.command(name="gir", aliases=["gel", "join"])
+async def gir(ctx, kanal_id: int = None):
+    if kanal_id:
+        basarili = await sese_baglan(kanal_id)
+    elif ctx.author.voice and ctx.author.voice.channel:
+        basarili = await sese_baglan(ctx.author.voice.channel.id)
+    else:
+        basarili = await sese_baglan(AKTIF_KANAL_ID)
+
+    if basarili:
+        kanal = bot.get_channel(AKTIF_KANAL_ID)
+        await ctx.send(f"```ansi\n\u001b[1;31m[ASGORE]\u001b[0m \u001b[1;32m{kanal.name}\u001b[0m Kanalına Bağlanıldı.\n```")
+    else:
+        await ctx.send("```ansi\n\u001b[1;31m[ASGORE] Ses Kanalına Bağlanılamadı! ID'yi Veya İzinleri Kontrol Edin.\u001b[0m\n```")
+
+@bot.command(name="çık", aliases=["cik", "ayrıl", "leave"])
+async def cik(ctx):
+    global MANUEL_CIKIS
+    MANUEL_CIKIS = True
+    vc = ctx.guild.voice_client
+    if vc and vc.is_connected():
+        await vc.disconnect()
+    await durum_ayarla()
+    await ctx.send("```ansi\n\u001b[1;31m[ASGORE] Aktif Değil\u001b[0m - Ses Kanalından Çıkıldı.\n```")
 
 @bot.command(name="çal", aliases=["cal", "play", "p"])
 async def cal(ctx, *, arama: str):
     vc = ctx.guild.voice_client
     if not vc or not vc.is_connected():
-        await sese_baglan()
+        hedef = ctx.author.voice.channel.id if (ctx.author.voice and ctx.author.voice.channel) else AKTIF_KANAL_ID
+        await sese_baglan(hedef)
         vc = ctx.guild.voice_client
 
     async with ctx.typing():
@@ -115,13 +162,30 @@ async def cal(ctx, *, arama: str):
 
         source = discord.FFmpegPCMAudio(url, **FFMPEG_OPTIONS)
         vc.play(source)
-        await ctx.send(f"Çalınıyor: **{baslik}**")
+        await ctx.send(f"```ansi\n\u001b[1;31m[ASGORE]\u001b[0m \u001b[1;32mÇalınıyor:\u001b[0m {baslik}\n```")
 
 @bot.command(name="dur", aliases=["stop"])
 async def dur(ctx):
     vc = ctx.guild.voice_client
     if vc and vc.is_playing():
         vc.stop()
-        await ctx.send("Müzik durduruldu, AFK kalmaya devam ediyorum.")
+        await ctx.send("```ansi\n\u001b[1;31m[ASGORE]\u001b[0m Müzik Durduruldu, AFK Kalmaya Devam Ediyorum.\n```")
+
+bot.remove_command("help")
+
+@bot.command(name="komutlar", aliases=["yardım", "yardim", "help"])
+async def komutlar(ctx):
+    mesaj = (
+        "```ansi\n"
+        "\u001b[1;31m[ASGORE - KOMUT LİSTESİ]\u001b[0m\n\n"
+        "\u001b[1;33m-gir\u001b[0m (Veya .gel) : Bulunduğunuz Ses Kanalına Girer.\n"
+        "\u001b[1;33m-gir <kanal_id>\u001b[0m : Belirttiğiniz ID'li Ses Kanalına Girer.\n"
+        "\u001b[1;33m-çık\u001b[0m (Veya .ayrıl) : Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).\n"
+        "\u001b[1;33m-çal <şarkı/link>\u001b[0m (veya -p) : Yazdığınız Şarkıyı Ses Kanalında Çalar.\n"
+        "\u001b[1;33m-dur\u001b[0m (Veya .stop) : Çalan Müziği Durdurur, Bot Seste AFK Kalmaya Devam Eder.\n"
+        "\u001b[1;33m-komutlar\u001b[0m : Bu Yardım Menüsünü Gösterir.\n"
+        "```"
+    )
+    await ctx.send(mesaj)
 
 bot.run(TOKEN)
