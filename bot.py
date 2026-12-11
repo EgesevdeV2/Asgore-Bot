@@ -162,18 +162,20 @@ async def gir(ctx, kanal_id: int = None):
     if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
         await ctx.reply(f"{ctx.author.mention} Senden Emirmi Alcam SG Sen OE! Sadece İstediğimden Giriyorum.")
 
+    hedef_id = AKTIF_KANAL_ID
     if kanal_id:
-        basarili = await sese_baglan(kanal_id)
+        hedef_id = kanal_id
     elif ctx.author.voice and ctx.author.voice.channel:
-        basarili = await sese_baglan(ctx.author.voice.channel.id)
-    else:
-        basarili = await sese_baglan(AKTIF_KANAL_ID)
+        hedef_id = ctx.author.voice.channel.id
+
+    basarili = await sese_baglan(hedef_id)
 
     if basarili:
-        kanal = bot.get_channel(AKTIF_KANAL_ID)
+        kanal = bot.get_channel(hedef_id)
         await ctx.send(f"✅ **{kanal.name}** Kanalına Bağlanıldı.")
     else:
-        await ctx.send("❌ Ses Kanalına Bağlanılamadı! (Zaten O Kanaldayım Veya ID Yanlış.)")
+        await ctx.send("❌ Ses Kanalına Bağlanılamadı! (Oda Dolu Olabilir Veya Zaten Oradayım.)")
+
 
 @bot.command(name="çık", aliases=["cik", "ayrıl", "leave"])
 async def cik(ctx):
