@@ -1,4 +1,5 @@
 import os
+import time
 import asyncio
 import discord
 from discord.ext import commands, tasks
@@ -9,6 +10,7 @@ load_dotenv()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 SES_KANAL_ID = int(os.getenv("SES_KANAL_ID"))
+BASLANGIC_ZAMANI = time.time()
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -29,6 +31,20 @@ FFMPEG_OPTIONS = {
 }
 
 ytdl = yt_dlp.YoutubeDL(YTDL_OPTIONS)
+
+def sure_hesapla():
+    gecen = int(time.time() - BASLANGIC_ZAMANI)
+    gun, kalan = divmod(gecen, 86400)
+    saat, kalan = divmod(kalan, 3600)
+    dakika, _ = divmod(kalan, 60)
+
+    parcalar = []
+    if gun > 0:
+        parcalar.append(f"{gun} gün")
+    if saat > 0:
+        parcalar.append(f"{saat} saat")
+    parcalar.append(f"{dakika} dk")
+    return " ".join(parcalar) + " aktif"
 
 async def sese_baglan():
     await bot.wait_until_ready()
@@ -56,12 +72,19 @@ async def ses_kontrol():
         if not vc or not vc.is_connected():
             await sese_baglan()
 
+@tasks.loop(seconds=60)
+async def durum_guncelle():
+    durum_metni = sure_hesapla()
+    await bot.change_presence(activity=discord.Game(name=durum_metni))
+
 @bot.event
 async def on_ready():
-    print(f"{bot.user} aktif! Ses nöbeti başladı.")
+    print(f"{bot.user} aktif! Ses nöbeti ve süre sayacı başladı.")
     await sese_baglan()
     if not ses_kontrol.is_running():
         ses_kontrol.start()
+    if not durum_guncelle.is_running():
+        durum_guncelle.start()
 
 @bot.event
 async def on_voice_state_update(member, before, after):
