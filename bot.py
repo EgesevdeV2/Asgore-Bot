@@ -24,14 +24,14 @@ intents.voice_states = True
 bot = commands.Bot(command_prefix=["-",".","-"], intents=intents)
 
 YTDL_OPTIONS = {
-    "format": "bestaudio/best",
+    "format": "bestaudio[ext=m4a]/bestaudio[ext=webm]/bestaudio",
     "noplaylist": True,
     "quiet": True,
     "default_search": "ytsearch",
-    "extract_flat": False,
     "nocheckcertificate": True,
-    "extractor_args": {"youtube": {"player_client": ["android", "web"]}},
+    "geo_bypass": True,
 }
+
 
 
 FFMPEG_OPTIONS = {
@@ -250,8 +250,9 @@ async def cal(ctx, *, arama: str):
     if vc.is_playing():
         vc.stop()
 
-    source = discord.FFmpegPCMAudio(url, **FFMPEG_OPTIONS)
+    source = discord.FFmpegOpusAudio(url, **FFMPEG_OPTIONS)
     vc.play(source)
+
 
     embed = discord.Embed(
         title="⚡ ASGORE - MÜZİK",
