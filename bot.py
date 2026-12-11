@@ -179,60 +179,64 @@ async def cik(ctx):
 
 @bot.command(name="çal", aliases=["cal", "play", "p"])
 async def cal(ctx, *, arama: str):
+    kullanici_adi = ctx.author.name.lower()
+    gorunen_ad = ctx.author.display_name.lower()
+    rexnius_mu = ctx.author.id == REXNIUS_ID or "rexnius" in kullanici_adi or "rexnius" in gorunen_ad
+
+    # 1. Anında (0.1 saniyede) tepki mesajı atar
+    if rexnius_mu:
+        bekleme_mesaji = await ctx.reply(f"{ctx.author.mention} **Sana Müzik Açmazdımda Neyse AE...** Aranıyor: `{arama}`")
+    else:
+        bekleme_mesaji = await ctx.send(f"🔎 Aranıyor: **{arama}**...")
+
     vc = ctx.guild.voice_client
     if not vc or not vc.is_connected():
-        hedef = ctx.author.voice.channel.id if (ctx.author.voice and ctx.author.voice.channel) else AKTIF_KANAL_ID
-        await sese_baglan(hedef)
+        await sese_baglan(AKTIF_KANAL_ID)
         vc = ctx.guild.voice_client
 
-    async with ctx.typing():
-        kullanici_adi = ctx.author.name.lower()
-        gorunen_ad = ctx.author.display_name.lower()
-        rexnius_mu = ctx.author.id == REXNIUS_ID or "rexnius" in kullanici_adi or "rexnius" in gorunen_ad
-
-        loop = asyncio.get_event_loop()
-        try:
-            data = await loop.run_in_executor(None, lambda: ytdl.extract_info(arama, download=False))
-        except Exception:
-            if rexnius_mu:
-                await ctx.reply(f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyiyce")
-            else:
-                await ctx.send("❌ Şarkı bulunamadı veya geçersiz bir arama yaptınız.")
-            return
-
-        if not data or ("entries" in data and not data["entries"]):
-            if rexnius_mu:
-                await ctx.reply(f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyice")
-            else:
-                await ctx.send("❌ Şarkı bulunamadı veya geçersiz bir arama yaptınız.")
-            return
-
-        if "entries" in data:
-            data = data["entries"][0]
-
-        url = data["url"]
-        baslik = data.get("title", "Yine Yanlış Şarkı Yazdı AE" if rexnius_mu else "Bilinmeyen Şarkı")
-
-        if vc.is_playing():
-            vc.stop()
-
-        source = discord.FFmpegPCMAudio(url, **FFMPEG_OPTIONS)
-        vc.play(source)
-
+    loop = asyncio.get_event_loop()
+    try:
+        data = await loop.run_in_executor(None, lambda: ytdl.extract_info(arama, download=False))
+    except Exception:
         if rexnius_mu:
-            embed = discord.Embed(
-                title="⚡ ASGORE - MÜZİK",
-                description=f"{ctx.author.mention} **Sana Müzik Açmazdımda Neyse...**\n\n🎵 Çalınıyor: **{baslik}**",
-                color=0xFF0000
-            )
-            await ctx.send(embed=embed)
+            await bekleme_mesaji.edit(content=f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyiyce")
         else:
-            embed = discord.Embed(
-                title="⚡ ASGORE - MÜZİK",
-                description=f"🎵 Çalınıyor: **{baslik}**",
-                color=0xFF0000
-            )
-            await ctx.send(embed=embed)
+            await bekleme_mesaji.edit(content="❌ Şarkı Bulunamadı Veya Geçersiz Bir Arama Yaptınız.")
+        return
+
+    if not data or ("entries" in data and not data["entries"]):
+        if rexnius_mu:
+            await bekleme_mesaji.edit(content=f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyiyce")
+        else:
+            await bekleme_mesaji.edit(content="❌ Şarkı Bulunamadı Veya Geçersiz Bir Arama Yaptınız.")
+        return
+
+    if "entries" in data:
+        data = data["entries"][0]
+
+    url = data.get("url")
+    baslik = data.get("title", "Bilinmeyen Şarkı")
+
+    if not url:
+        if rexnius_mu:
+            await bekleme_mesaji.edit(content=f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyiyce!")
+        else:
+            await bekleme_mesaji.edit(content="❌ Şarkı Akışı Alınamadı.")
+        return
+
+    if vc.is_playing():
+        vc.stop()
+
+    source = discord.FFmpegPCMAudio(url, **FFMPEG_OPTIONS)
+    vc.play(source)
+
+    embed = discord.Embed(
+        title="⚡ ASGORE - MÜZİK",
+        description=f"🎵 Çalınıyor: **{baslik}**",
+        color=0xFF0000
+    )
+    await bekleme_mesaji.edit(content=None, embed=embed)
+
 
 
 
@@ -251,14 +255,16 @@ async def cal(ctx, *, arama: str):
 
 @bot.command(name="dur", aliases=["stop"])
 async def dur(ctx):
+    rexnius_mu = ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower()
     vc = ctx.guild.voice_client
-    if vc and vc.is_playing():
+
+    if vc and (vc.is_playing() or vc.is_paused()):
         vc.stop()
 
-        if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
-            await ctx.reply(f"{ctx.author.mention} Sen Anca Küçük Mekanizmamı Durdurursun.")
-        else:
-            await ctx.send("⏸️ Müzik durduruldu, AFK kalmaya devam ediyorum.")
+    if rexnius_mu:
+        await ctx.reply(f"{ctx.author.mention} Sen Anca Küçük Mekanizmamı Durdurursun AE.")
+    else:
+        await ctx.send("⏸️ Müzik durduruldu, AFK kalmaya devam ediyorum.")
 
 bot.remove_command("help")
 
@@ -266,23 +272,19 @@ bot.remove_command("help")
 async def komutlar(ctx):
     if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
         await ctx.reply(f"{ctx.author.mention} Sen Anca Benden Nasıl Adam Oluncağını Öğrenirsin OE")
-        return
 
     embed = discord.Embed(
         title="⚡ ASGORE - KOMUT LİSTESİ",
         description="Bot 7/24 ses kanalında AFK kalır ve istendiğinde müzik oynatır.",
         color=0xFF0000
     )
-    embed.add_field(name="`-gir` / `-gel`", value="Bulunduğunuz ses kanalına girer.", inline=False)
-    embed.add_field(name="`-gir <kanal_id>`", value="Belirttiğiniz ID'li ses kanalına girer.", inline=False)
-    embed.add_field(name="`-çık` / `-ayrıl`", value="Ses kanalından çıkar (Aktif Değil moduna geçer).", inline=False)
-    embed.add_field(name="`-çal <şarkı/link>`", value="Yazdığınız şarkıyı ses kanalında çalar.", inline=False)
-    embed.add_field(name="`-dur`", value="Müziği durdurur, seste AFK kalmaya devam eder.", inline=False)
-    embed.set_footer(text="⚡ ASGORE | REXNİUSA ÇALIŞMAM")
+    embed.add_field(name="`-gir` / `.gel`", value="Bulunduğunuz Ses Kanalına Girer.", inline=False)
+    embed.add_field(name="`-gir <kanal_id>`", value="Belirttiğiniz ID'li Ses Kanalına Girer.", inline=False)
+    embed.add_field(name="`-çık` / `.ayrıl`", value="Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).", inline=False)
+    embed.add_field(name="`-çal <şarkı/link>`", value="Yazdığınız Şarkıyı Ses Kanalında Çalar.", inline=False)
+    embed.add_field(name="`-dur`", value="Müziği Durdurur, Seste AFK Kalmaya Devam Eder.", inline=False)
+    embed.set_footer(text="⚡ ASGORE | REXNİUSA ÇALIŞMAM O Benim Mekanizmamı Yalasın!")
 
     await ctx.send(embed=embed)
-
-
-
 
 bot.run(TOKEN)
