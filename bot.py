@@ -13,8 +13,6 @@ AKTIF_KANAL_ID = int(os.getenv("SES_KANAL_ID"))
 BASLANGIC_ZAMANI = time.time()
 MANUEL_CIKIS = False
 REXNIUS_ID = 456177879856840714 
-kullanici_adi = ctx.author.name.lower()
-gorunen_ad = ctx.author.display_name.lower()
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -129,7 +127,7 @@ async def on_message(message):
         "rexnius hakkında ne düşünüyorsun",
         "rexniusa neden bu kadar öfkelisin",
         "rexnius'a neden bu kadar öfkelisin",
-        "erdeme neden Bu kadar sinirli bu",
+        "erdeme neden bu kadar sinirli bu",
         "erdem bu bota ne yaptın",
         "erdem botun anasına mı sövdün",
         "erdem bot neden bu kadar sinirli",
@@ -187,7 +185,7 @@ async def cal(ctx, *, arama: str):
         await sese_baglan(hedef)
         vc = ctx.guild.voice_client
 
-        async with ctx.typing():
+    async with ctx.typing():
         kullanici_adi = ctx.author.name.lower()
         gorunen_ad = ctx.author.display_name.lower()
         rexnius_mu = ctx.author.id == REXNIUS_ID or "rexnius" in kullanici_adi or "rexnius" in gorunen_ad
@@ -250,10 +248,6 @@ async def cal(ctx, *, arama: str):
 
         if vc.is_playing():
             vc.stop()
-
-        source = discord.FFmpegPCMAudio(url, **FFMPEG_OPTIONS)
-        vc.play(source)
-        await ctx.send(f"```ansi\n\u001b[1;31m[ASGORE]\u001b[0m \u001b[1;32mÇalınıyor:\u001b[0m {baslik}\n```")
 
 @bot.command(name="dur", aliases=["stop"])
 async def dur(ctx):
