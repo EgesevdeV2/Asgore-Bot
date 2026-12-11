@@ -40,8 +40,10 @@ YTDL_OPTIONS = {
     "format": "bestaudio/best",
     "noplaylist": True,
     "quiet": False,
-    "default_search": "scsearch1",
+    "default_search": "ytsearch1",
+    "nocheckcertificate": True,
 }
+
 
 FFMPEG_OPTIONS = {
     "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
