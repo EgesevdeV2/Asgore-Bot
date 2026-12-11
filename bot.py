@@ -41,10 +41,10 @@ def sure_hesapla():
 
     parcalar = []
     if gun > 0:
-        parcalar.append(f"{gun} GÜNDÜR")
+        parcalar.append(f"{gun} GÜNDür")
     if saat > 0:
-        parcalar.append(f"{saat} SAATTİR")
-    parcalar.append(f"{dakika} DKDIR")
+        parcalar.append(f"{saat} SAATTir")
+    parcalar.append(f"{dakika} DKDır")
     return "🟢 " + " ".join(parcalar) + " Aktif | ⚡ ASGORE  |"
 
 async def durum_ayarla():
@@ -175,17 +175,18 @@ bot.remove_command("help")
 
 @bot.command(name="komutlar", aliases=["yardım", "yardim", "help"])
 async def komutlar(ctx):
-    mesaj = (
-        "```ansi\n"
-        "\u001b[1;31m[ASGORE - KOMUT LİSTESİ]\u001b[0m\n\n"
-        "\u001b[1;33m-gir\u001b[0m (Veya .gel) : Bulunduğunuz Ses Kanalına Girer.\n"
-        "\u001b[1;33m-gir <kanal_id>\u001b[0m : Belirttiğiniz ID'li Ses Kanalına Girer.\n"
-        "\u001b[1;33m-çık\u001b[0m (Veya .ayrıl) : Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).\n"
-        "\u001b[1;33m-çal <şarkı/link>\u001b[0m (veya -p) : Yazdığınız Şarkıyı Ses Kanalında Çalar.\n"
-        "\u001b[1;33m-dur\u001b[0m (Veya .stop) : Çalan Müziği Durdurur, Bot Seste AFK Kalmaya Devam Eder.\n"
-        "\u001b[1;33m-komutlar\u001b[0m : Bu Yardım Menüsünü Gösterir.\n"
-        "```"
+    embed = discord.Embed(
+        title="⚡ ASGORE - KOMUT LİSTESİ",
+        description="Bot 7/24 Ses Kanalında AFK Kalır VE İstendiğinde Müzik Oynatır.",
+        color=0xFF0000 
     )
-    await ctx.send(mesaj)
+    embed.add_field(name="`-Gir` / `.Gel`", value="Bulunduğunuz Ses Kanalına Girer.", inline=False)
+    embed.add_field(name="`-Gir <kanal_id>`", value="Belirttiğiniz ID'li Ses Kanalına Girer.", inline=False)
+    embed.add_field(name="`-Çık` / `.Ayrıl`", value="Ses kanalından çıkar (Aktif Değil Moduna Geçer).", inline=False)
+    embed.add_field(name="`-Çal <şarkı/link>`", value="Yazdığınız Şarkıyı Ses Kanalında Çalar.", inline=False)
+    embed.add_field(name="`-Dur`", value="Müziği Durdurur,Sseste AFK Kalmaya Devam Eder.", inline=False)
+    embed.set_footer(text="⚡ ASGORE | 7/24 Kesintisiz Sistem")
+
+    await ctx.send(embed=embed)
 
 bot.run(TOKEN)
