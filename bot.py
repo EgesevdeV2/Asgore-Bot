@@ -8,27 +8,16 @@ from dotenv import load_dotenv
 import datetime
 from discord import app_commands
 import urllib.request
-import tarfile
-import stat
-
-import urllib.request
-import zipfile
 import stat
 
 FFMPEG_YOLU = "./ffmpeg"
 if not os.path.exists(FFMPEG_YOLU):
     print("Mini FFmpeg indiriliyor...")
     url = "https://github.com"
-    urllib.request.urlretrieve(url, "ffmpeg.zip")
-    with zipfile.ZipFile("ffmpeg.zip", "r") as z:
-        for file in z.namelist():
-            if file.endswith("/bin/ffmpeg"):
-                with open(FFMPEG_YOLU, "wb") as f:
-                    f.write(z.read(file))
-                break
+    urllib.request.urlretrieve(url, FFMPEG_YOLU)
     os.chmod(FFMPEG_YOLU, os.stat(FFMPEG_YOLU).st_mode | stat.S_IEXEC)
-    os.remove("ffmpeg.zip")
     print("Mini FFmpeg hazır!")
+
 
 
 load_dotenv()
