@@ -40,11 +40,11 @@ def sure_hesapla():
 
     parcalar = []
     if gun > 0:
-        parcalar.append(f"{gun} gün")
+        parcalar.append(f"{gun} GÜN")
     if saat > 0:
-        parcalar.append(f"{saat} saat")
-    parcalar.append(f"{dakika} dk")
-    return " ".join(parcalar) + " aktif"
+        parcalar.append(f"{saat} SAAT")
+    parcalar.append(f"{dakika} DK")
+    return "🟢 " + " ".join(parcalar) + " Aktif | ⚡ ASGORE  |"
 
 async def sese_baglan():
     await bot.wait_until_ready()
