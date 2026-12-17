@@ -11,6 +11,8 @@ from discord import app_commands
 load_dotenv()
 
 TOKEN = os.getenv("DISCORD_TOKEN")
+if not TOKEN:
+    raise ValueError("❌ DISCORD_TOKEN bulunamadı! .env dosyasını kontrol edin.")
 AKTIF_KANAL_ID = int(os.getenv("SES_KANAL_ID"))
 BASLANGIC_ZAMANI = time.time()
 MANUEL_CIKIS = False
@@ -21,7 +23,7 @@ intents = discord.Intents.default()
 intents.message_content = True
 intents.voice_states = True
 
-bot = commands.Bot(command_prefix=["-",".","-"], intents=intents)
+bot = commands.Bot(command_prefix=["-", "."], intents=intents)
 
 YTDL_OPTIONS = {
     "format": "bestaudio/best",
@@ -55,10 +57,10 @@ def sure_hesapla():
 
     parcalar = []
     if gun > 0:
-        parcalar.append(f"{gun} GÜNDür")
+        parcalar.append(f"{gun} GÜNDÜR")
     if saat > 0:
-        parcalar.append(f"{saat} SAATTir")
-    parcalar.append(f"{dakika} DKDır")
+        parcalar.append(f"{saat} SAATTİR")
+    parcalar.append(f"{dakika} DKDİR")
     return "🟢 " + " ".join(parcalar) + " Aktif | ⚡ ASGORE  |"
 
 async def durum_ayarla():
@@ -112,7 +114,7 @@ async def ses_kontrol():
     if kanal:
         vc = discord.utils.get(bot.voice_clients, guild=kanal.guild)
         # Bot gerçekten odanın üye listesinde var mı kontrol eder
-        odada_mi = any(m.id == bot.user.id for m in kanal.members)
+        odada_mi = bot.user is not None and any(m.id == bot.user.id for m in kanal.members)
 
         if not vc or not vc.is_connected() or not odada_mi:
             if vc:
@@ -130,20 +132,34 @@ async def durum_guncelle():
 @bot.event
 async def on_ready():
     print(f"{bot.user} Aktif!")
-    await bot.tree.sync()
     await sese_baglan()
     if not ses_kontrol.is_running():
         ses_kontrol.start()
     if not durum_guncelle.is_running():
         durum_guncelle.start()
 
+async def setup_hook():
+    await bot.tree.sync()
+
+bot.setup_hook = setup_hook
+
+YENIDEN_BAGLANMA_SAYACI = 0
+
 @bot.event
 async def on_voice_state_update(member, before, after):
+    global YENIDEN_BAGLANMA_SAYACI
     if member.id == bot.user.id:
         await durum_ayarla()
         if not MANUEL_CIKIS and not BAGLANIYOR and after.channel is None:
+            if YENIDEN_BAGLANMA_SAYACI >= 5:
+                print("⚠️ Çok fazla yeniden bağlanma denemesi, 60 saniye bekleniyor...")
+                await asyncio.sleep(60)
+                YENIDEN_BAGLANMA_SAYACI = 0
             await asyncio.sleep(5)
-            await sese_baglan()
+            YENIDEN_BAGLANMA_SAYACI += 1
+            basarili = await sese_baglan()
+            if basarili:
+                YENIDEN_BAGLANMA_SAYACI = 0
 
 @bot.event
 async def on_message(message):
@@ -180,6 +196,7 @@ async def on_message(message):
 async def gir(ctx, kanal_id: int = None):
     if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
         await ctx.reply(f"{ctx.author.mention} Senden Emirmi Alcam SG Sen OE! Sadece İstediğimden Giriyorum.")
+        return
 
     hedef_id = AKTIF_KANAL_ID
     if kanal_id:
@@ -232,7 +249,11 @@ async def cal(ctx, *, arama: str):
         await sese_baglan(AKTIF_KANAL_ID)
         vc = ctx.guild.voice_client
 
-        loop = asyncio.get_event_loop()
+    if not vc or not vc.is_connected():
+        await bekleme_mesaji.edit(content="❌ Ses kanalına bağlanılamadı!")
+        return
+
+    loop = asyncio.get_event_loop()
     try:
         data = await asyncio.wait_for(
             loop.run_in_executor(None, lambda: ytdl.extract_info(arama, download=False)),
@@ -326,6 +347,7 @@ class KomutlarView(discord.ui.View):
 async def komutlar(ctx):
     if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
         await ctx.reply(f"{ctx.author.mention} Sen Anca Benden Nasıl Adam Oluncağını Öğrenirsin OE")
+        return
 
     embed = discord.Embed(
         title="⚡ ASGORE - HERKES İÇİN KOMUTLAR",
@@ -446,6 +468,11 @@ async def slash_mute(
         await interaction.followup.send(embed=embed)
     except discord.Forbidden:
         await interaction.followup.send("❌ Bu Kişiyi Susturmaya Veya Mesajlarını Silmeye Yetkim Yetmiyor!")
+    except discord.HTTPException as e:
+        if e.code == 50034:
+            await interaction.followup.send("❌ 14 Günden Eski Mesajlar Toplu Silinemez! Daha Yeni Mesajlar Seçin.")
+        else:
+            await interaction.followup.send(f"❌ Discord API Hatası: {e}")
     except Exception as e:
         await interaction.followup.send(f"❌ Bir Hata Oluştu: {e}")
 
