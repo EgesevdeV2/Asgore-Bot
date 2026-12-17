@@ -104,15 +104,24 @@ async def sese_baglan(hedef_kanal_id=None):
     finally:
         BAGLANIYOR = False
 
-@tasks.loop(seconds=45)
+@tasks.loop(seconds=30)
 async def ses_kontrol():
     if MANUEL_CIKIS or BAGLANIYOR:
         return
     kanal = bot.get_channel(AKTIF_KANAL_ID)
     if kanal:
         vc = discord.utils.get(bot.voice_clients, guild=kanal.guild)
-        if not vc or not vc.is_connected():
+        # Bot gerçekten odanın üye listesinde var mı kontrol eder
+        odada_mi = any(m.id == bot.user.id for m in kanal.members)
+
+        if not vc or not vc.is_connected() or not odada_mi:
+            if vc:
+                try:
+                    await vc.disconnect(force=True)
+                except Exception:
+                    pass
             await sese_baglan()
+
 
 @tasks.loop(seconds=60)
 async def durum_guncelle():
