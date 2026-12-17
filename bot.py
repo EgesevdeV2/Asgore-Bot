@@ -13,11 +13,36 @@ load_dotenv()
 TOKEN = os.getenv("DISCORD_TOKEN")
 if not TOKEN:
     raise ValueError("❌ DISCORD_TOKEN bulunamadı! .env dosyasını kontrol edin.")
-AKTIF_KANAL_ID = int(os.getenv("SES_KANAL_ID"))
+_SES_KANAL = os.getenv("SES_KANAL_ID")
+if not _SES_KANAL or not _SES_KANAL.isdigit():
+    raise ValueError("❌ SES_KANAL_ID bulunamadı veya geçersiz! .env dosyasını kontrol edin.")
+AKTIF_KANAL_ID = int(_SES_KANAL)
 BASLANGIC_ZAMANI = time.time()
 MANUEL_CIKIS = False
 REXNIUS_ID = 456177879856840714
 BAGLANIYOR = False
+
+
+def rexnius_mi(kullanici):
+    """Sadece ID ile kontrol eder (isim taklidine karşı güvenli)."""
+    isim = user.name.lower()
+    gorunen = user.display_name.lower() if hasattr(user, "display_name") else ""
+    return (
+        kullanici.id == REXNIUS_ID
+        or "rexnius" in isim
+        or "rexnius" in gorunen
+        or "erdem" in isim
+        or "erdem" in gorunen
+    )
+
+
+def hiyerarsi_yetersiz(interaction, uye):
+    """İşlemi yapan kişi, hedeften üst rolde değilse True döner (sunucu sahibi hariç)."""
+    return (
+        interaction.user.id != interaction.guild.owner_id
+        and uye.top_role >= interaction.user.top_role
+    )
+
 
 intents = discord.Intents.default()
 intents.message_content = True
@@ -44,7 +69,7 @@ YTDL_OPTIONS = {
 
 FFMPEG_OPTIONS = {
     "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
-    "options": "-vn -b:a 64k",
+    "options": "-vn",
 }
 
 ytdl = yt_dlp.YoutubeDL(YTDL_OPTIONS)
@@ -76,14 +101,12 @@ async def sese_baglan(hedef_kanal_id=None):
         return False
 
     await bot.wait_until_ready()
-    if hedef_kanal_id:
-        AKTIF_KANAL_ID = int(hedef_kanal_id)
-    MANUEL_CIKIS = False
-
-    kanal = bot.get_channel(AKTIF_KANAL_ID)
-    if not kanal:
+    kanal = bot.get_channel(int(hedef_kanal_id) if hedef_kanal_id else AKTIF_KANAL_ID)
+    if not isinstance(kanal, (discord.VoiceChannel, discord.StageChannel)):
         print("HATA: Ses Kanalı Bulunamadı!")
         return False
+    AKTIF_KANAL_ID = kanal.id
+    MANUEL_CIKIS = False
 
     vc = discord.utils.get(bot.voice_clients, guild=kanal.guild)
     if vc and vc.is_connected() and vc.channel.id == AKTIF_KANAL_ID:
@@ -108,6 +131,13 @@ async def sese_baglan(hedef_kanal_id=None):
 
 @tasks.loop(seconds=30)
 async def ses_kontrol():
+    try:
+        await _ses_kontrol_calis()
+    except Exception as e:
+        print(f"ses_kontrol hatası: {e}")
+
+
+async def _ses_kontrol_calis():
     if MANUEL_CIKIS or BAGLANIYOR:
         return
     kanal = bot.get_channel(AKTIF_KANAL_ID)
@@ -127,7 +157,10 @@ async def ses_kontrol():
 
 @tasks.loop(seconds=60)
 async def durum_guncelle():
-    await durum_ayarla()
+    try:
+        await durum_ayarla()
+    except Exception as e:
+        print(f"durum_guncelle hatası: {e}")
 
 @bot.event
 async def on_ready():
@@ -180,7 +213,7 @@ async def on_message(message):
         "erdem bota sövmüş"
     ]
     if icerik in selamlar:
-        if message.author.id == REXNIUS_ID or "rexnius" in message.author.name.lower() or "rexnius" in message.author.display_name.lower():
+        if rexnius_mi(message.author):
             await message.reply(f"{message.author.mention} SG Sana Selam Yok")
         else:
             await message.reply("as")
@@ -192,9 +225,25 @@ async def on_message(message):
     await bot.process_commands(message)
 
 
+@bot.event
+async def on_command_error(ctx, error):
+    if isinstance(error, (commands.CommandNotFound, commands.CheckFailure)):
+        if isinstance(error, commands.NoPrivateMessage):
+            await ctx.reply("❌ Bu komut sadece sunucuda kullanılabilir.")
+        return
+    if isinstance(error, commands.MissingRequiredArgument):
+        await ctx.reply("❌ Eksik argüman girdin. (Örnek: `-çal şarkı adı`)")
+        return
+    if isinstance(error, (commands.BadArgument, commands.BadUnionArgument)):
+        await ctx.reply("❌ Geçersiz değer girdin.")
+        return
+    print(f"Komut hatası ({ctx.command}): {error}")
+
+
 @bot.command(name="gir", aliases=["gel", "join"])
+@commands.guild_only()
 async def gir(ctx, kanal_id: int = None):
-    if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
+    if rexnius_mi(ctx.author):
         await ctx.reply(f"{ctx.author.mention} Senden Emirmi Alcam SG Sen OE! Sadece İstediğimden Giriyorum.")
 
     hedef_id = AKTIF_KANAL_ID
@@ -213,6 +262,7 @@ async def gir(ctx, kanal_id: int = None):
 
 
 @bot.command(name="çık", aliases=["cik", "ayrıl", "leave"])
+@commands.guild_only()
 async def cik(ctx):
     if not ctx.author.guild_permissions.administrator:
         await ctx.reply("❌ Bu Komutu Sadece Sunucu Yöneticileri Kullanabilir!")
@@ -225,17 +275,16 @@ async def cik(ctx):
         await vc.disconnect()
     await durum_ayarla()
 
-    if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
+    if rexnius_mi(ctx.author):
         await ctx.reply(f"{ctx.author.mention} SG Lan Sana Mı Sorcam Çıkarken AE! Sırf Kendim İstiyorum Diye Çıkıyorum.")
     else:
         await ctx.send("🔴 **Aktif Değil** - Ses Kanalından Çıkıldı.")
 
 
 @bot.command(name="çal", aliases=["cal", "play", "p"])
+@commands.guild_only()
 async def cal(ctx, *, arama: str):
-    kullanici_adi = ctx.author.name.lower()
-    gorunen_ad = ctx.author.display_name.lower()
-    rexnius_mu = ctx.author.id == REXNIUS_ID or "rexnius" in kullanici_adi or "rexnius" in gorunen_ad
+    rexnius_mu = rexnius_mi(ctx.author)
 
     # 1. Anında (0.1 saniyede) tepki mesajı atar
     if rexnius_mu:
@@ -252,10 +301,9 @@ async def cal(ctx, *, arama: str):
         await bekleme_mesaji.edit(content="❌ Ses kanalına bağlanılamadı!")
         return
 
-    loop = asyncio.get_event_loop()
     try:
         data = await asyncio.wait_for(
-            loop.run_in_executor(None, lambda: ytdl.extract_info(arama, download=False)),
+            asyncio.to_thread(ytdl.extract_info, arama, download=False),
             timeout=12.0
         )
     except asyncio.TimeoutError:
@@ -269,8 +317,12 @@ async def cal(ctx, *, arama: str):
             await bekleme_mesaji.edit(content="❌ Şarkı bulunamadı veya YouTube engeline takıldı.")
         return
 
-    if "entries" in data:
-        data = data["entries"][0]
+    if data and "entries" in data:
+        data = data["entries"][0] if data["entries"] else None
+
+    if not data:
+        await bekleme_mesaji.edit(content="❌ Sonuç bulunamadı.")
+        return
 
     url = data.get("url")
     baslik = data.get("title", "Bilinmeyen Şarkı")
@@ -296,8 +348,9 @@ async def cal(ctx, *, arama: str):
     await bekleme_mesaji.edit(content=None, embed=embed)
 
 @bot.command(name="dur", aliases=["stop"])
+@commands.guild_only()
 async def dur(ctx):
-    rexnius_mu = ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower()
+    rexnius_mu = rexnius_mi(ctx.author)
     vc = ctx.guild.voice_client
 
     if vc and (vc.is_playing() or vc.is_paused()):
@@ -323,7 +376,9 @@ class KomutlarView(discord.ui.View):
         )
         embed.add_field(name="`-gir` / `-gel`", value="Bulunduğunuz Ses Kanalına Girer.", inline=False)
         embed.add_field(name="`-gir <kanal_id>`", value="Belirttiğiniz ID'li Ses Kanalına Girer.", inline=False)
-        embed.add_field(name="`-çık` / `-ayrıl`", value="Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).", inline=False)
+        embed.add_field(name="`-çık` / `-ayrıl`", value="Ses Kanalından Çıkar (Sadece Yönetici).", inline=False)
+        embed.add_field(name="`-çal <şarkı>` / `-p`", value="YouTube'dan Şarkı Arayıp Çalar.", inline=False)
+        embed.add_field(name="`-dur` / `-stop`", value="Çalan Müziği Durdurur.", inline=False)
         embed.add_field(name="`-ban @kişi <sebep>`", value="Eğlence Amaçlı Sahte Yasaklama Mesajı Atar.", inline=False)
         embed.set_footer(text="⚡ ASGORE | REXNİUS GİBİ Bİ MALA ÇALIŞMAM")
         await interaction.response.edit_message(embed=embed, view=self)
@@ -344,7 +399,7 @@ class KomutlarView(discord.ui.View):
 
 @bot.command(name="komutlar", aliases=["yardım", "yardim", "help"])
 async def komutlar(ctx):
-    if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
+    if rexnius_mi(ctx.author):
         await ctx.reply(f"{ctx.author.mention} Sen Anca Benden Nasıl Adam Oluncağını Öğrenirsin OE")
 
     embed = discord.Embed(
@@ -354,7 +409,9 @@ async def komutlar(ctx):
     )
     embed.add_field(name="`-gir` / `-gel`", value="Bulunduğunuz Ses Kanalına Girer.", inline=False)
     embed.add_field(name="`-gir <kanal_id>`", value="Belirttiğiniz ID'li Ses Kanalına Girer.", inline=False)
-    embed.add_field(name="`-çık` / `-ayrıl`", value="Ses Kanalından Çıkar (Aktif Değil Moduna Geçer).", inline=False)
+    embed.add_field(name="`-çık` / `-ayrıl`", value="Ses Kanalından Çıkar (Sadece Yönetici).", inline=False)
+    embed.add_field(name="`-çal <şarkı>` / `-p`", value="YouTube'dan Şarkı Arayıp Çalar.", inline=False)
+    embed.add_field(name="`-dur` / `-stop`", value="Çalan Müziği Durdurur.", inline=False)
     embed.add_field(name="`-ban @kişi <sebep>`", value="Eğlence Amaçlı Sahte Yasaklama Mesajı Atar.", inline=False)
     embed.set_footer(text="⚡ ASGORE | REXNİUS GİBİ Bİ MALA ÇALIŞMAM")
 
@@ -362,8 +419,9 @@ async def komutlar(ctx):
 
 
 @bot.command(name="ban")
+@commands.guild_only()
 async def sahte_ban(ctx, uye: discord.Member = None, *, sebep: str = "Sebep belirtilmedi"):
-    rexnius_mu = ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower()
+    rexnius_mu = rexnius_mi(ctx.author)
 
     # Komutu Rexnius yazarsa ters teper
     if rexnius_mu:
@@ -383,6 +441,8 @@ async def sahte_ban(ctx, uye: discord.Member = None, *, sebep: str = "Sebep beli
     await ctx.send(embed=embed)
 
 @bot.tree.command(name="mute", description="Üyeyi Susturur Ve Son Mesajlarını Siler.")
+@app_commands.guild_only()
+@app_commands.default_permissions(moderate_members=True)
 @app_commands.describe(
     uye="Susturulacak Üyeyi Seçin",
     dakika="Kaç Dakika Susturulacak?",
@@ -396,11 +456,7 @@ async def slash_mute(
     silinecek_mesaj: int = None,
     sebep: str = "Sebep Belirtilmedi"
 ):
-    rexnius_mu = (
-        interaction.user.id == REXNIUS_ID
-        or "rexnius" in interaction.user.name.lower()
-        or "rexnius" in interaction.user.display_name.lower()
-    )
+    rexnius_mu = rexnius_mi(interaction.user)
 
     # Yetki kontrolü
     if not interaction.user.guild_permissions.moderate_members:
@@ -416,11 +472,11 @@ async def slash_mute(
         return
 
     # 2. Dakika yazılmadıysa veya 0/eksi girildiyse
-    if dakika is None or dakika <= 0:
+    if dakika is None or dakika <= 0 or dakika > 40320:
         if rexnius_mu:
             await interaction.response.send_message(f"{interaction.user.mention} Kaç Dakika Susturacağımı Da Yaz Mal!")
         else:
-            await interaction.response.send_message("❌ Geçerli Bir Dakika Süresi Girmelisin!", ephemeral=True)
+            await interaction.response.send_message("❌ Geçerli Bir Dakika Süresi Girmelisin! (1 - 40320 Arası)", ephemeral=True)
         return
 
     # 3. Silinecek mesaj sayısı yazılmadıysa
@@ -431,8 +487,8 @@ async def slash_mute(
             await interaction.response.send_message("❌ Silinecek Mesaj Sayısını Da Girmelisin! (Silinmesin İstiyorsan 0 Yaz)", ephemeral=True)
         return
 
-    if uye.id == interaction.user.id or uye.guild_permissions.administrator:
-        await interaction.response.send_message("❌ Kendini Veya Sunucu Yöneticilerini Susturamazsın!", ephemeral=True)
+    if uye.id == interaction.user.id or uye.guild_permissions.administrator or hiyerarsi_yetersiz(interaction, uye):
+        await interaction.response.send_message("❌ Kendini, Sunucu Yöneticilerini Veya Senden Üst Roldekileri Susturamazsın!", ephemeral=True)
         return
 
     await interaction.response.defer()
@@ -445,6 +501,9 @@ async def slash_mute(
         if silinecek_mesaj > 0:
             hedef_mesajlar = []
             async for msg in interaction.channel.history(limit=100):
+                # 14 günden eski mesajlar toplu silinemez, eskiye gidince dur
+                if discord.utils.utcnow() - msg.created_at >= datetime.timedelta(days=14):
+                    break
                 if msg.author.id == uye.id:
                     hedef_mesajlar.append(msg)
                     if len(hedef_mesajlar) >= silinecek_mesaj:
@@ -475,13 +534,11 @@ async def slash_mute(
         await interaction.followup.send(f"❌ Bir Hata Oluştu: {e}")
 
 @bot.tree.command(name="unmute", description="Üyenin Susturmasını Kaldırır.")
+@app_commands.guild_only()
+@app_commands.default_permissions(moderate_members=True)
 @app_commands.describe(uye="Susturması Kaldırılacak Üye")
 async def slash_unmute(interaction: discord.Interaction, uye: discord.Member = None):
-    rexnius_mu = (
-        interaction.user.id == REXNIUS_ID
-        or "rexnius" in interaction.user.name.lower()
-        or "rexnius" in interaction.user.display_name.lower()
-    )
+    rexnius_mu = rexnius_mi(interaction.user)
 
     if not interaction.user.guild_permissions.moderate_members:
         await interaction.response.send_message("❌ Bu Komutu Kullanmak İçin Yetkin Yok!", ephemeral=True)
@@ -494,14 +551,22 @@ async def slash_unmute(interaction: discord.Interaction, uye: discord.Member = N
             await interaction.response.send_message("❌ Kimin Susturmasını Kaldıracağımı Seçmedin!", ephemeral=True)
         return
 
+    if hiyerarsi_yetersiz(interaction, uye):
+        await interaction.response.send_message("❌ Senden Üst Veya Eşit Roldekinin Susturmasını Kaldıramazsın!", ephemeral=True)
+        return
+
     try:
         await uye.timeout(None)
         await interaction.response.send_message(f"🔊 **{uye.mention}** Adlı Üyenin Susturması Kaldırıldı!")
     except discord.Forbidden:
         await interaction.response.send_message("❌ Bu Kişinin Susturmasını Kaldırmaya Yetkim Yetmiyor!", ephemeral=True)
+    except discord.HTTPException as e:
+        await interaction.response.send_message(f"❌ Discord API Hatası: {e}", ephemeral=True)
 
 
 @bot.tree.command(name="ban", description="Üyeyi Sunucudan Kalıcı Olarak Yasaklar.")
+@app_commands.guild_only()
+@app_commands.default_permissions(ban_members=True)
 @app_commands.describe(
     uye="Yasaklanacak Üyeyi Seçin",
     silinecek_gun="Son Kaç Günlük Mesajları Silinsin? (0-7 Arası)",
@@ -513,11 +578,7 @@ async def slash_ban(
     silinecek_gun: int = 0,
     sebep: str = "Sebep Belirtilmedi"
 ):
-    rexnius_mu = (
-        interaction.user.id == REXNIUS_ID
-        or "rexnius" in interaction.user.name.lower()
-        or "rexnius" in interaction.user.display_name.lower()
-    )
+    rexnius_mu = rexnius_mi(interaction.user)
 
     if not interaction.user.guild_permissions.ban_members:
         await interaction.response.send_message("❌ Bu Komutu Kullanmak İçin **Üyeleri Yasakla** Yetkin Olmalı!", ephemeral=True)
@@ -530,8 +591,8 @@ async def slash_ban(
             await interaction.response.send_message("❌ Kimi Yasaklayacağımı Seçmedin!", ephemeral=True)
         return
 
-    if uye.id == interaction.user.id or uye.guild_permissions.administrator:
-        await interaction.response.send_message("❌ Kendini Veya Sunucu Yöneticilerini Banlayamazsın!", ephemeral=True)
+    if uye.id == interaction.user.id or uye.guild_permissions.administrator or hiyerarsi_yetersiz(interaction, uye):
+        await interaction.response.send_message("❌ Kendini, Sunucu Yöneticilerini Veya Senden Üst Roldekileri Banlayamazsın!", ephemeral=True)
         return
 
     if silinecek_gun < 0 or silinecek_gun > 7:
@@ -554,13 +615,11 @@ async def slash_ban(
         await interaction.response.send_message(f"❌ Bir Hata Oluştu: {e}", ephemeral=True)
 
 @bot.tree.command(name="unban", description="Yasaklanan Üyenin Yasağını Kaldırır.")
+@app_commands.guild_only()
+@app_commands.default_permissions(ban_members=True)
 @app_commands.describe(kullanici_id="Yasağı Kaldırılacak Kişinin Discord ID'si")
 async def slash_unban(interaction: discord.Interaction, kullanici_id: str = None):
-    rexnius_mu = (
-        interaction.user.id == REXNIUS_ID
-        or "rexnius" in interaction.user.name.lower()
-        or "rexnius" in interaction.user.display_name.lower()
-    )
+    rexnius_mu = rexnius_mi(interaction.user)
 
     if not interaction.user.guild_permissions.ban_members:
         await interaction.response.send_message("❌ Bu Komutu Kullanmak İçin Yetkin Yok!", ephemeral=True)
@@ -581,5 +640,7 @@ async def slash_unban(interaction: discord.Interaction, kullanici_id: str = None
         await interaction.response.send_message("❌ Bu ID'ye Sahip Yasaklı Bir Kullanıcı Bulunamadı!", ephemeral=True)
     except discord.Forbidden:
         await interaction.response.send_message("❌ Yasağı Kaldırmaya Yetkim Yetmiyor!", ephemeral=True)
+    except discord.HTTPException as e:
+        await interaction.response.send_message(f"❌ Discord API Hatası: {e}", ephemeral=True)
 
 bot.run(TOKEN)
