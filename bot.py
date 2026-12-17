@@ -24,11 +24,9 @@ BAGLANIYOR = False
 
 
 def rexnius_mi(kullanici):
-    """Sadece ID ile kontrol eder (isim taklidine karşı güvenli)."""
         kullanici.id == REXNIUS_ID
 
 def hiyerarsi_yetersiz(interaction, uye):
-    """İşlemi yapan kişi, hedeften üst rolde değilse True döner (sunucu sahibi hariç)."""
     return (
         interaction.user.id != interaction.guild.owner_id
         and uye.top_role >= interaction.user.top_role
