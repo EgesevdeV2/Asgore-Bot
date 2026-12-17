@@ -25,16 +25,7 @@ BAGLANIYOR = False
 
 def rexnius_mi(kullanici):
     """Sadece ID ile kontrol eder (isim taklidine karşı güvenli)."""
-    isim = user.name.lower()
-    gorunen = user.display_name.lower() if hasattr(user, "display_name") else ""
-    return (
         kullanici.id == REXNIUS_ID
-        or "rexnius" in isim
-        or "rexnius" in gorunen
-        or "erdem" in isim
-        or "erdem" in gorunen
-    )
-
 
 def hiyerarsi_yetersiz(interaction, uye):
     """İşlemi yapan kişi, hedeften üst rolde değilse True döner (sunucu sahibi hariç)."""
