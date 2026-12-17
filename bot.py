@@ -196,7 +196,6 @@ async def on_message(message):
 async def gir(ctx, kanal_id: int = None):
     if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
         await ctx.reply(f"{ctx.author.mention} Senden Emirmi Alcam SG Sen OE! Sadece İstediğimden Giriyorum.")
-        return
 
     hedef_id = AKTIF_KANAL_ID
     if kanal_id:
@@ -347,7 +346,6 @@ class KomutlarView(discord.ui.View):
 async def komutlar(ctx):
     if ctx.author.id == REXNIUS_ID or "rexnius" in ctx.author.name.lower() or "rexnius" in ctx.author.display_name.lower():
         await ctx.reply(f"{ctx.author.mention} Sen Anca Benden Nasıl Adam Oluncağını Öğrenirsin OE")
-        return
 
     embed = discord.Embed(
         title="⚡ ASGORE - HERKES İÇİN KOMUTLAR",
