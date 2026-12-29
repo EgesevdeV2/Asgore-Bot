@@ -83,8 +83,6 @@ if not DENO_YOLU:
         DENO_YOLU = None
 if DENO_YOLU:
     YTDL_OPTIONS["js_runtimes"] = {"deno": {"path": DENO_YOLU}}
-else:
-    print("⚠️ JS runtime (deno) bulunamadı! YouTube çoğu zaman engeller. Çözüm: pip install deno")
 
 ytdl = yt_dlp.YoutubeDL(YTDL_OPTIONS)
 ytdl_arama = yt_dlp.YoutubeDL({**YTDL_OPTIONS, "extract_flat": True})
@@ -111,14 +109,20 @@ def adaylari_dene(adaylar):
     raise LookupError("akis_yok")
 
 
+# YouTube'u tekrar açmak için ("ytsearch5", "YouTube") satırını başına ekle ve YOUTUBE_KAPALI = False yap
+ARAMA_KAYNAKLARI = (("scsearch5", "SoundCloud"),)
+YOUTUBE_KAPALI = True
+
+
 def youtube_bul(arama):
     if arama.startswith(("http://", "https://")):
+        if YOUTUBE_KAPALI and ("youtube.com" in arama or "youtu.be" in arama):
+            raise LookupError("youtube_kapali")
         baslik, url = adaylari_dene([arama])
         return baslik, url, "Link"
 
     son_hata = None
-    # Önce YouTube, engellenirse SoundCloud (sunucu IP'lerinde genelde engellenmez)
-    for onek, kaynak in (("ytsearch5", "YouTube"), ("scsearch5", "SoundCloud")):
+    for onek, kaynak in ARAMA_KAYNAKLARI:
         try:
             sonuc = ytdl_arama.extract_info(f"{onek}:{arama}", download=False)
             adaylar = []
@@ -391,8 +395,11 @@ async def cal(ctx, *, arama: str):
     except asyncio.TimeoutError:
         await bekleme_mesaji.edit(content="⏳ Sunucu yavaşladığı için YouTube zaman aşımına uğradı, tekrar deneyin!")
         return
-    except LookupError:
-        await bekleme_mesaji.edit(content="❌ Sonuç bulunamadı.")
+    except LookupError as e:
+        if str(e) == "youtube_kapali":
+            await bekleme_mesaji.edit(content="❌ YouTube linkleri şu an kapalı. Şarkı adını yazarak dene. (Örnek: `-çal tarkan şımarık`)")
+        else:
+            await bekleme_mesaji.edit(content="❌ Sonuç bulunamadı.")
         return
     except Exception as e:
         print(f"Arama hatası: {e}")
