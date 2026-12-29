@@ -1,4 +1,5 @@
 import os
+import shutil
 import time
 import asyncio
 import discord
@@ -9,6 +10,11 @@ import datetime
 from discord import app_commands
 
 load_dotenv()
+
+try:
+    import davey  # noqa: F401
+except ImportError:
+    print("⚠️ 'davey' paketi yok! Ses kanalına bağlanılamaz. Çözüm: pip install -U \"discord.py[voice]\"")
 
 TOKEN = os.getenv("DISCORD_TOKEN")
 if not TOKEN:
@@ -24,7 +30,8 @@ BAGLANIYOR = False
 
 
 def rexnius_mi(kullanici):
-        kullanici.id == REXNIUS_ID
+    return kullanici.id == REXNIUS_ID
+
 
 def hiyerarsi_yetersiz(interaction, uye):
     return (
@@ -44,13 +51,6 @@ YTDL_OPTIONS = {
     "noplaylist": True,
     "quiet": True,
     "no_warnings": True,
-    "default_search": "ytsearch1",
-    "extractor_args": {
-        "youtube": {
-            "player_client": ["ios", "android"],
-            "player_skip": ["webpage", "configs"],
-        }
-    },
 }
 
 
@@ -61,7 +61,88 @@ FFMPEG_OPTIONS = {
     "options": "-vn",
 }
 
+COOKIE_DOSYASI = os.getenv("YT_COOKIES", "cookies.txt")
+if os.path.isfile(COOKIE_DOSYASI):
+    YTDL_OPTIONS["cookiefile"] = COOKIE_DOSYASI
+    print(f"🍪 YouTube çerez dosyası kullanılıyor: {COOKIE_DOSYASI}")
+
+FFMPEG_YOLU = shutil.which("ffmpeg")
+if not FFMPEG_YOLU:
+    try:
+        import imageio_ffmpeg
+        FFMPEG_YOLU = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        print("⚠️ ffmpeg bulunamadı! Müzik çalamaz. Çözüm: pip install imageio-ffmpeg")
+
+DENO_YOLU = shutil.which("deno")
+if not DENO_YOLU:
+    try:
+        import deno
+        DENO_YOLU = deno.find_deno_bin()
+    except Exception:
+        DENO_YOLU = None
+if DENO_YOLU:
+    YTDL_OPTIONS["js_runtimes"] = {"deno": {"path": DENO_YOLU}}
+else:
+    print("⚠️ JS runtime (deno) bulunamadı! YouTube çoğu zaman engeller. Çözüm: pip install deno")
+
 ytdl = yt_dlp.YoutubeDL(YTDL_OPTIONS)
+ytdl_arama = yt_dlp.YoutubeDL({**YTDL_OPTIONS, "extract_flat": True})
+
+
+def adaylari_dene(adaylar):
+    son_hata = None
+    for aday in adaylar:
+        try:
+            data = ytdl.extract_info(aday, download=False)
+        except yt_dlp.utils.DownloadError as e:
+            hata = str(e)
+            if "not a bot" in hata or "Sign in to confirm" in hata:
+                raise  # bot doğrulaması: aynı kaynaktaki diğer sonuçlar da aynı hatayı verir
+            son_hata = e
+            continue
+        if data and "entries" in data:
+            data = data["entries"][0] if data["entries"] else None
+        if data and data.get("url"):
+            return data.get("title", "Bilinmeyen Şarkı"), data["url"]
+
+    if son_hata:
+        raise son_hata
+    raise LookupError("akis_yok")
+
+
+def youtube_bul(arama):
+    if arama.startswith(("http://", "https://")):
+        baslik, url = adaylari_dene([arama])
+        return baslik, url, "Link"
+
+    son_hata = None
+    # Önce YouTube, engellenirse SoundCloud (sunucu IP'lerinde genelde engellenmez)
+    for onek, kaynak in (("ytsearch5", "YouTube"), ("scsearch5", "SoundCloud")):
+        try:
+            sonuc = ytdl_arama.extract_info(f"{onek}:{arama}", download=False)
+            adaylar = []
+            for e in (sonuc or {}).get("entries") or []:
+                if not e:
+                    continue
+                link = e.get("url") or (f"https://www.youtube.com/watch?v={e['id']}" if e.get("id") else None)
+                if link:
+                    adaylar.append(link)
+            if not adaylar:
+                continue
+            baslik, url = adaylari_dene(adaylar)
+            return baslik, url, kaynak
+        except LookupError:
+            continue
+        except yt_dlp.utils.DownloadError as e:
+            print(f"{kaynak} hatası: {e}")
+            son_hata = e
+            continue
+
+    if son_hata:
+        raise son_hata
+    raise LookupError("sonuc_yok")
+
 
 def sure_hesapla():
     gecen = int(time.time() - BASLANGIC_ZAMANI)
@@ -126,22 +207,37 @@ async def ses_kontrol():
         print(f"ses_kontrol hatası: {e}")
 
 
+KOPUK_SAYAC = 0
+
+
 async def _ses_kontrol_calis():
+    global KOPUK_SAYAC
     if MANUEL_CIKIS or BAGLANIYOR:
         return
     kanal = bot.get_channel(AKTIF_KANAL_ID)
-    if kanal:
-        vc = discord.utils.get(bot.voice_clients, guild=kanal.guild)
-        # Bot gerçekten odanın üye listesinde var mı kontrol eder
-        odada_mi = bot.user is not None and any(m.id == bot.user.id for m in kanal.members)
+    if not kanal:
+        return
 
-        if not vc or not vc.is_connected() or not odada_mi:
-            if vc:
-                try:
-                    await vc.disconnect(force=True)
-                except Exception:
-                    pass
-            await sese_baglan()
+    vc = discord.utils.get(bot.voice_clients, guild=kanal.guild)
+    # Bot gerçekten odanın üye listesinde var mı kontrol eder
+    odada_mi = bot.user is not None and any(m.id == bot.user.id for m in kanal.members)
+
+    if vc and vc.is_connected() and odada_mi:
+        KOPUK_SAYAC = 0
+        return
+
+    # Bağlantı varken kopma geçici olabilir (Discord ses sunucusu değişimi gibi):
+    # kütüphanenin kendi yeniden bağlanmasına ~90 sn süre ver, sonra müdahale et.
+    if vc:
+        KOPUK_SAYAC += 1
+        if KOPUK_SAYAC < 3:
+            return
+        try:
+            await vc.disconnect(force=True)
+        except Exception:
+            pass
+    KOPUK_SAYAC = 0
+    await sese_baglan()
 
 
 @tasks.loop(seconds=60)
@@ -291,47 +387,36 @@ async def cal(ctx, *, arama: str):
         return
 
     try:
-        data = await asyncio.wait_for(
-            asyncio.to_thread(ytdl.extract_info, arama, download=False),
-            timeout=12.0
-        )
+        baslik, url, kaynak = await asyncio.wait_for(asyncio.to_thread(youtube_bul, arama), timeout=45.0)
     except asyncio.TimeoutError:
         await bekleme_mesaji.edit(content="⏳ Sunucu yavaşladığı için YouTube zaman aşımına uğradı, tekrar deneyin!")
         return
-    except Exception as e:
-        print(f"Arama hatası: {e}")
-        if rexnius_mu:
-            await bekleme_mesaji.edit(content=f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyiyce")
-        else:
-            await bekleme_mesaji.edit(content="❌ Şarkı bulunamadı veya YouTube engeline takıldı.")
-        return
-
-    if data and "entries" in data:
-        data = data["entries"][0] if data["entries"] else None
-
-    if not data:
+    except LookupError:
         await bekleme_mesaji.edit(content="❌ Sonuç bulunamadı.")
         return
-
-    url = data.get("url")
-    baslik = data.get("title", "Bilinmeyen Şarkı")
-
-    if not url:
-        if rexnius_mu:
-            await bekleme_mesaji.edit(content=f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyiyce!")
+    except Exception as e:
+        print(f"Arama hatası: {e}")
+        hata = str(e).lower()
+        if "not a bot" in hata or "sign in to confirm" in hata:
+            await bekleme_mesaji.edit(content="❌ YouTube bot doğrulaması istedi. (Bot sahibi: yt-dlp'yi güncelle, deno kur veya cookies.txt ekle)")
+        elif any(k in hata for k in ("copyright", "blocked", "unavailable", "not available")):
+            await bekleme_mesaji.edit(content="❌ Bulunan videoların hepsi telif/bölge nedeniyle engelli. Farklı bir isim veya link dene.")
+        elif rexnius_mu:
+            await bekleme_mesaji.edit(content=f"{ctx.author.mention} Ya Bu OE Yine Yanlış Şarkı İsmi Yazdı Sikcem Bunu İyiyce")
         else:
-            await bekleme_mesaji.edit(content="❌ Şarkı Akışı Alınamadı.")
+            kisa_hata = str(e).replace("`", "'")[:300]
+            await bekleme_mesaji.edit(content=f"❌ Şarkı bulunamadı veya YouTube engeline takıldı.\n```{kisa_hata}```")
         return
 
     if vc.is_playing():
         vc.stop()
 
-    source = discord.FFmpegPCMAudio(url, **FFMPEG_OPTIONS)
+    source = discord.FFmpegPCMAudio(url, executable=FFMPEG_YOLU or "ffmpeg", **FFMPEG_OPTIONS)
     vc.play(source, after=lambda e: print(f"Müzik bitti veya hata: {e}") if e else print("Şarkı tamamlandı."))
 
     embed = discord.Embed(
         title="⚡ ASGORE - MÜZİK",
-        description=f"🎵 Çalınıyor: **{baslik}**",
+        description=f"🎵 Çalınıyor: **{baslik}**" + ("\n☁️ Kaynak: SoundCloud" if kaynak == "SoundCloud" else ""),
         color=0xFF0000
     )
     await bekleme_mesaji.edit(content=None, embed=embed)
