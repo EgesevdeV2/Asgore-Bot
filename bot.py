@@ -472,6 +472,29 @@ async def cal(ctx, *, arama: str):
     )
     await bekleme_mesaji.edit(content=None, embed=embed)
 
+@bot.command(name="test", aliases=["sestest"])
+@commands.guild_only()
+async def ses_testi(ctx):
+    global ELLE_DURDURULDU
+    if not ctx.author.guild_permissions.administrator:
+        await ctx.reply("❌ Bu komutu sadece yöneticiler kullanabilir.")
+        return
+    vc = ctx.guild.voice_client
+    if not vc or not vc.is_connected():
+        await ctx.reply("❌ Bot ses kanalında değil. Önce `-gir` yaz.")
+        return
+    if vc.is_playing():
+        ELLE_DURDURULDU = True
+        vc.stop()
+    kaynak = discord.FFmpegPCMAudio(
+        "sine=frequency=440:duration=5",
+        executable=FFMPEG_YOLU or "ffmpeg",
+        before_options="-f lavfi",
+        options="-loglevel error",
+    )
+    vc.play(kaynak)
+    await ctx.reply("🔔 5 saniyelik test sesi (bip) çalıyor. Duyuyor musun?")
+
 @bot.command(name="dur", aliases=["stop"])
 @commands.guild_only()
 async def dur(ctx):
