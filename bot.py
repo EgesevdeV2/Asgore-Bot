@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 import time
 import asyncio
 import discord
@@ -58,7 +59,7 @@ YTDL_OPTIONS = {
 
 FFMPEG_OPTIONS = {
     "before_options": "-reconnect 1 -reconnect_streamed 1 -reconnect_delay_max 5 -nostdin",
-    "options": "-vn",
+    "options": "-vn -loglevel error",
 }
 
 COOKIE_DOSYASI = os.getenv("YT_COOKIES", "cookies.txt")
@@ -73,6 +74,12 @@ if not FFMPEG_YOLU:
         FFMPEG_YOLU = imageio_ffmpeg.get_ffmpeg_exe()
     except Exception:
         print("⚠️ ffmpeg bulunamadı! Müzik çalamaz. Çözüm: pip install imageio-ffmpeg")
+
+try:
+    _surum = subprocess.run([FFMPEG_YOLU or "ffmpeg", "-version"], capture_output=True, timeout=10).stdout.decode(errors="ignore").splitlines()[0]
+    print(f"🎞️ ffmpeg hazır: {_surum}")
+except Exception as e:
+    print(f"⚠️ ffmpeg çalıştırılamadı: {e}")
 
 DENO_YOLU = shutil.which("deno")
 if not DENO_YOLU:
@@ -212,6 +219,7 @@ async def ses_kontrol():
 
 
 KOPUK_SAYAC = 0
+ELLE_DURDURULDU = False
 
 
 async def _ses_kontrol_calis():
@@ -254,6 +262,7 @@ async def durum_guncelle():
 @bot.event
 async def on_ready():
     print(f"{bot.user} Aktif!")
+    print(f"🔊 Opus yüklü: {discord.opus.is_loaded()}")
     await sese_baglan()
     if not ses_kontrol.is_running():
         ses_kontrol.start()
@@ -415,11 +424,46 @@ async def cal(ctx, *, arama: str):
             await bekleme_mesaji.edit(content=f"❌ Şarkı bulunamadı veya YouTube engeline takıldı.\n```{kisa_hata}```")
         return
 
+    if not vc.channel.permissions_for(ctx.guild.me).speak:
+        await bekleme_mesaji.edit(content="❌ Botun bu ses kanalında **Konuş** izni yok! Kanal izinlerinden botun rolüne 'Konuş'u ver.")
+        return
+
+    global ELLE_DURDURULDU
     if vc.is_playing():
+        ELLE_DURDURULDU = True
         vc.stop()
 
-    source = discord.FFmpegPCMAudio(url, executable=FFMPEG_YOLU or "ffmpeg", **FFMPEG_OPTIONS)
-    vc.play(source, after=lambda e: print(f"Müzik bitti veya hata: {e}") if e else print("Şarkı tamamlandı."))
+    ffmpeg_log = open("ffmpeg_hata.txt", "wb")
+    baslangic = time.time()
+    source = discord.FFmpegPCMAudio(url, executable=FFMPEG_YOLU or "ffmpeg", stderr=ffmpeg_log, **FFMPEG_OPTIONS)
+
+    def bitti(hata):
+        global ELLE_DURDURULDU
+        try:
+            ffmpeg_log.close()
+        except Exception:
+            pass
+        sure = time.time() - baslangic
+        if hata:
+            print(f"Müzik hatası: {hata}")
+        elif ELLE_DURDURULDU:
+            ELLE_DURDURULDU = False
+        elif sure < 5:
+            try:
+                with open("ffmpeg_hata.txt", "rb") as f:
+                    detay = f.read()[-400:].decode("utf-8", "ignore").replace("`", "'")
+            except Exception:
+                detay = ""
+            print(f"⚠️ Şarkı {sure:.1f} sn'de bitti. ffmpeg: {detay}")
+            asyncio.run_coroutine_threadsafe(
+                ctx.send(f"⚠️ Şarkı hemen bitti, ses akışı açılamadı.\n```{detay or 'ffmpeg hata yazmadı'}```"),
+                bot.loop
+            )
+        else:
+            print("Şarkı tamamlandı.")
+
+    ELLE_DURDURULDU = False
+    vc.play(source, after=bitti)
 
     embed = discord.Embed(
         title="⚡ ASGORE - MÜZİK",
@@ -435,6 +479,8 @@ async def dur(ctx):
     vc = ctx.guild.voice_client
 
     if vc and (vc.is_playing() or vc.is_paused()):
+        global ELLE_DURDURULDU
+        ELLE_DURDURULDU = True
         vc.stop()
 
     if rexnius_mu:
